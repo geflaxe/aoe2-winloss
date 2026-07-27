@@ -4,13 +4,13 @@
 :sectanchors:
 
 Design and rationale for the per-stream-session win/loss counter (see
-link:README.adoc[README.adoc] for streamer usage). This is the "why" behind the build:
+link:../README.adoc[README.adoc] for streamer usage). This is the "why" behind the build:
 the chosen architecture, the locked decisions, the data dictionary the overlay
 renders, the roadmap, and how to run and configure it by hand (<<running>>).
 
 This is the *technical hub*. It also links the two other technical docs: the
-dependency catalogue (link:DEPENDENCIES.adoc[DEPENDENCIES.adoc]) and the
-overlay-authoring guide (link:overlay/AUTHORING.adoc[overlay/AUTHORING.adoc]).
+dependency catalogue (link:dependencies.adoc[dependencies.adoc]) and the
+custom-overlay guide (link:custom-overlays.adoc[custom-overlays.adoc]).
 
 [NOTE]
 ====
@@ -133,7 +133,7 @@ ladder totals), `civilization_id`, `teamid`. Ranked games are marked
 Every value the overlay can show, its `/state` field, meaning, and source. All are
 derived from a single `getRecentMatchHistory` poll (<<gl-worldsedgelink>>) unless
 noted as computed. The `/state` payload is additionally specified by
-link:schema/state.schema.json[schema/state.schema.json]; this table is the
+link:../schema/state.schema.json[schema/state.schema.json]; this table is the
 human-facing provenance record. Abbreviations are the overlay labels.
 
 [cols="1,1,2,3", options="header"]
@@ -224,7 +224,7 @@ binds beyond loopback or grows multi-user, that assumption must be revisited.
 == Running & configuring by hand
 
 For developers and non-Windows users. (Streamers use the no-install Windows bundle
-and the setup page -- see link:README.adoc[README.adoc].)
+and the setup page -- see link:../README.adoc[README.adoc].)
 
 === Run from source
 
@@ -255,7 +255,7 @@ PORT:: local port for the overlay and the config UI (default 8777)
 POLL_INTERVAL_SECONDS:: API poll cadence in seconds (default 60)
 BIND_HOST:: bind address (default 127.0.0.1, localhost only)
 SESSION_BASELINE:: `now` (count games after start) or `last:<N>` (count the last N ranked games -- handy for testing)
-OVERLAY_FILE:: overlay HTML to serve (a filename in `overlay/`, or an absolute path); build your own per link:overlay/AUTHORING.adoc[overlay/AUTHORING.adoc]
+OVERLAY_FILE:: overlay HTML to serve (a filename in `overlay/`, or an absolute path); build your own per link:custom-overlays.adoc[custom-overlays.adoc]
 CHECK_UPDATES:: check GitHub for a newer release on startup and print a notice (`true`/`false`)
 
 Edits -- via the `/config` page or a text editor -- take effect live, except `PORT` and
@@ -289,6 +289,6 @@ aoe2.net:: *Deprecated / sunset.* Former community API; do not build on it.
 aoe2companion:: Companion app; its legacy match-history endpoint lags 1-2 hours --
   too stale for live counting.
 AoE2 Insights:: Web stats/match-history site; good for manually finding a profile id
-  (see link:README.adoc[README.adoc]) or reviewing games, not a real-time API.
+  (see link:../README.adoc[README.adoc]) or reviewing games, not a real-time API.
 Profile id:: A player's numeric AoE2 (Relic) identifier, distinct from the Steam id,
   required by the match-history API.

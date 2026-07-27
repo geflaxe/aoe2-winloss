@@ -4,8 +4,8 @@ Every outside piece this project relies on, and the key facts about it (kind,
 version, license, source, notes). Versions are those verified in the development
 environment; licenses are the upstream projects' own.
 
-See also link:README.adoc[README.adoc] and the design doc
-link:DESIGN.adoc[DESIGN.adoc].
+See also link:../README.adoc[README.adoc] and the design doc
+link:design.adoc[design.adoc].
 
 == Runtime
 
@@ -60,7 +60,7 @@ Not shipped or required to run the tool; used only to run the test suite.
 `aoe-api.worldsedgelink.com` (mirror `aoe-api.reliclink.com`)
 | Live HTTP data source (runtime)
 | Game & data (C) Microsoft / World's Edge
-| Endpoints `/community/leaderboard/getRecentMatchHistory` (the poll) and `/community/leaderboard/getPersonalStat` (player alias, for the setup page's name confirmation). No auth. *No published API terms or license*; community-used, unofficial endpoints -- treat as best-effort, availability not guaranteed, rate limits undocumented (hence a conservative 60 s poll default). See the design doc's glossary entry link:DESIGN.adoc#gl-worldsedgelink[gl-worldsedgelink].
+| Endpoints `/community/leaderboard/getRecentMatchHistory` (the poll) and `/community/leaderboard/getPersonalStat` (player alias, for the setup page's name confirmation). No auth. *No published API terms or license*; community-used, unofficial endpoints -- treat as best-effort, availability not guaranteed, rate limits undocumented (hence a conservative 60 s poll default). See the design doc's glossary entry link:design.adoc#gl-worldsedgelink[gl-worldsedgelink].
 
 | `tests/fixtures/recent_matches.json`
 | Recorded test data (offline)
@@ -81,7 +81,7 @@ Shipped inside the repo / an overlay file.
 | SIL Open Font License 1.1
 | Embedded as a base64 *latin subset* inside `overlay/retro.html` (that overlay
   only). Copyright 2012 The Press Start 2P Project Authors (cody@zone38.net),
-  Reserved Font Name "Press Start 2P". Full text: link:licenses/PressStart2P-OFL.txt[licenses/PressStart2P-OFL.txt].
+  Reserved Font Name "Press Start 2P". Full text: link:../third-party-licenses/PressStart2P-OFL.txt[third-party-licenses/PressStart2P-OFL.txt].
   Source: link:https://github.com/google/fonts/tree/main/ofl/pressstart2p[github.com/google/fonts/ofl/pressstart2p].
 |===
 
@@ -89,7 +89,7 @@ Shipped inside the repo / an overlay file.
 * *Commercial use is permitted* -- including monetized streaming; no royalty.
 * *No visible attribution* is required in the stream or product (unlike CC-BY).
 * But because we *embed / redistribute* the font, the copyright notice and license
-  *must ship with it* -- satisfied by link:licenses/PressStart2P-OFL.txt[the bundled OFL text]
+  *must ship with it* -- satisfied by link:../third-party-licenses/PressStart2P-OFL.txt[the bundled OFL text]
   and the credit comment in `overlay/retro.html`.
 * The font *must not be sold on its own*, and the Reserved Font Name "Press Start 2P"
   *must not* be used to name a modified version (we ship it unmodified aside from subsetting).

@@ -23,6 +23,6 @@ SOFTWARE.
 ---
 
 This MIT license covers the aoe2-winloss source code. Bundled third-party
-components keep their own licenses (see DEPENDENCIES.adoc):
-  - "Press Start 2P" font -- SIL Open Font License 1.1 (licenses/PressStart2P-OFL.txt)
+components keep their own licenses (see docs/dependencies.adoc):
+  - "Press Start 2P" font -- SIL Open Font License 1.1 (third-party-licenses/PressStart2P-OFL.txt)
   - CPython, redistributed in the Windows bundle -- PSF License Agreement

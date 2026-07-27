@@ -72,5 +72,6 @@ Nothing appears in OBS:: Make sure the console window is still open and the Brow
 == More
 
 Also runs on macOS and Linux. Running from source, editing the configuration by hand,
-building your own overlay, and how the whole thing works are in the technical design
-document: link:DESIGN.adoc[DESIGN.adoc].
+and how the whole thing works are in the technical design document:
+link:docs/design.adoc[docs/design.adoc]. Want to build your own overlay look? See
+link:docs/custom-overlays.adoc[docs/custom-overlays.adoc].
