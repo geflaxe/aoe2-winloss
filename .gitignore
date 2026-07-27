@@ -1,4 +1,5 @@
-# Live config (copy dot.env.example -> .env and edit)
+# Live config (copy settings.example.env -> settings.env and edit)
+settings.env
 .env
 
 # Python

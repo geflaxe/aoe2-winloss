@@ -1,19 +1,21 @@
 """Env-style config, kept deliberately small.
 
-The template ``dot.env.example`` is the single source of default values. The CLI
-seeds a live ``.env`` from it when one is missing (``ensure_env_file``); from then
-on that ``.env`` is the config -- every key must be present, there is no in-code
-fallback. Not a JSON interface, so no schema is required here (unlike /state).
+The template ``settings.example.env`` is the single source of default values. The
+live config is ``settings.env`` (a plain, visible filename -- no leading dot, so it
+is easy to create and edit on Windows). Every key must be present in it; there is
+no in-code fallback. Not a JSON interface, so no schema is required here (unlike
+/state).
 """
 
 from __future__ import annotations
 
+import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
 PACKAGE_ROOT = Path(__file__).resolve().parent.parent
-EXAMPLE_ENV = PACKAGE_ROOT / "dot.env.example"
+EXAMPLE_ENV = PACKAGE_ROOT / "settings.example.env"
 
 
 def parse_env_text(text):

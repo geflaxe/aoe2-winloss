@@ -62,10 +62,10 @@ is specified by `schema/state.schema.json`. You can swap in your own overlay des
 +
 [source]
 ----
-cp dot.env.example .env       # Windows: copy dot.env.example .env
+cp settings.example.env settings.env       # Windows: copy settings.example.env settings.env
 ----
-. Edit `.env` and set `AOE2_PROFILE_ID` to your own id (see <<profile-id>>). The
-  shipped value is a placeholder that returns live data for testing.
+. Edit `settings.env` and set `AOE2_PROFILE_ID` to your own id (see <<profile-id>>). The
+  template ships it blank; a blank id means "not configured yet".
 
 .Config keys
 AOE2_PROFILE_ID:: your AoE2 (Relic) profile id
@@ -101,7 +101,7 @@ packaging/build-windows-bundle.sh     # downloads Python embeddable, writes buil
 
 Releases are published on GitHub; on startup the tool checks for a newer release and
 prints a one-line notice (disable with `CHECK_UPDATES=false`). Updating = unzip the new
-release over the old folder -- `.env` and custom overlays are preserved and new config
+release over the old folder -- `settings.env` and custom overlays are preserved and new config
 keys are auto-added (`sync_env_file`). Streamer-facing steps: link:QUICKSTART.adoc[QUICKSTART.adoc].
 
 [[profile-id]]

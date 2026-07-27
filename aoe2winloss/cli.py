@@ -17,7 +17,7 @@ from .config import build_config, load_env_file, sync_env_file
 from .server import OVERLAY_DIR, make_server
 from .state import SessionState
 
-DEFAULT_ENV = Path(__file__).resolve().parent.parent / ".env"
+DEFAULT_ENV = Path(__file__).resolve().parent.parent / "settings.env"
 
 
 class Logger:
@@ -99,7 +99,7 @@ def build_parser():
     )
     parser.add_argument(
         "--env", default=str(DEFAULT_ENV),
-        help="Path to the .env config file (default: alongside the tool).",
+        help="Path to the settings.env config file (default: alongside the tool).",
     )
     return parser
 

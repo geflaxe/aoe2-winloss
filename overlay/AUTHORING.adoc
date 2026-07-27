@@ -11,7 +11,7 @@ as a starting point.
 
 * The service serves *one* overlay HTML at `GET /` (same origin) and the live data
   at `GET /state`.
-* Which file is served is set by `OVERLAY_FILE` in `.env` (see <<selecting>>).
+* Which file is served is set by `OVERLAY_FILE` in `settings.env` (see <<selecting>>).
 * The file is read *per request*, so editing the served file's contents shows up on
   the overlay's next fetch with no restart. (Switching to a *different* file via
   `OVERLAY_FILE` does need a restart.)
@@ -88,7 +88,7 @@ layout that depends on the browser-source size (see <<obs>>).
 == Selecting your overlay
 
 . Put your `.html` in this `overlay/` folder (e.g. `overlay/minimal.html`).
-. In `.env`, set the filename (looked up in `overlay/`; an absolute path is used as-is):
+. In `settings.env`, set the filename (looked up in `overlay/`; an absolute path is used as-is):
 +
 ----
 OVERLAY_FILE=minimal.html
@@ -99,7 +99,7 @@ OVERLAY_FILE=minimal.html
 == OBS / Streamlabs integration
 
 . Add a *Browser* source.
-. *URL:* `http://127.0.0.1:<PORT>/` (the `PORT` from your `.env`, default 8777).
+. *URL:* `http://127.0.0.1:<PORT>/` (the `PORT` from your `settings.env`, default 8777).
 . *Size:* set *Width* and *Height* to fit your overlay's design.
 
 [IMPORTANT]
