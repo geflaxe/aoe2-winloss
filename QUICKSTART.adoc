@@ -9,10 +9,10 @@ link:README.adoc[README.adoc].
 . Unzip it anywhere (your Desktop is fine). Everything, *including Python*, is inside
   -- there is nothing to install.
 . Double-click *`Start AoE2 Counter.bat`*. A console window opens and stays open while
-  it runs (close it or press Ctrl+C to stop). On the first run it creates a `settings.env`
-  config file.
-. Set your *Relic profile id* in that `settings.env` (see <<profile-id>>), save, and start the
-  launcher again.
+  it runs (close it or press Ctrl+C to stop).
+. On the first run a *setup page opens in your browser*. Paste your *Relic profile id*
+  (see <<profile-id>>) and click *Look up* -- it shows your player name so you can
+  confirm it's you -- then *Save*. That's it; no files to edit.
 . Put it on stream (see <<obs>>).
 
 == Run from source (Linux / macOS, or advanced)
@@ -22,10 +22,12 @@ link:https://www.python.org/downloads/[python.org] if missing). In the project f
 
 [source]
 ----
-cp settings.example.env settings.env      # Windows: copy settings.example.env settings.env
-# edit settings.env and set AOE2_PROFILE_ID (see below)
 ./run.sh                     # Linux/macOS   (Windows: run.bat)
 ----
+
+On first run it opens the *setup page* in your browser -- enter your profile id
+(see below) and save. (Prefer the terminal? `cp settings.example.env settings.env`,
+set `AOE2_PROFILE_ID`, and re-run; or use `--no-browser` to skip auto-opening.)
 
 [[profile-id]]
 == Find your Relic profile id
@@ -33,17 +35,19 @@ cp settings.example.env settings.env      # Windows: copy settings.example.env s
 The counter needs your *Relic profile id*.
 
 . Open link:https://www.aoe2insights.com/[aoe2insights.com] and search your in-game name.
-. On your profile page, find the *Relic ID* (shown on the page) and copy it into `settings.env`
-  as `AOE2_PROFILE_ID=<your id>`.
+. On your profile page, find the *Relic ID* (shown on the page) and paste it into the
+  setup page (or `settings.env` as `AOE2_PROFILE_ID=<your id>`).
 
 [IMPORTANT]
 ====
 Copy the *Relic ID shown on the profile page* -- *not* the number in the web address.
 The number in the URL (`/user/<number>/`) is aoe2insights' own internal id and will
-*not* work.
+*not* work. The setup page shows your player name after look-up, so you can catch a
+wrong id before saving.
 ====
 
-Leave the other `settings.env` settings at their defaults.
+Leave the other settings at their defaults (change them later on the `/config` page
+if you want).
 
 [[obs]]
 == Add it to OBS / Streamlabs

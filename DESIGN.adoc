@@ -161,12 +161,41 @@ Twitch chat commands:: The *local service reads Twitch chat directly* (IRC/Event
   rather than delegating to a cloud bot, so the count keeps one owner. Planned split:
   viewer-readable `!record` / `!elo` (Everyone); `!win` / `!loss` / `!reset` / `!fix`
   (broadcaster & mods only).
-Control UI:: A small local web page served by the same HTTP service, showing debug
-  info (last poll, API status, current baseline, raw last match) and exposing controls
-  (`POST /reset`, `POST /adjust`, poll interval). The service is shaped with these
-  endpoints in mind.
+Control UI:: *Partly implemented* (see <<config-ui>>): a first-run setup page and a
+  raw config editor, served by the same HTTP service and applied live. Still to come:
+  debug info (last poll, API status, current baseline, raw last match) and runtime
+  controls (`POST /reset`, `POST /adjust`, poll interval).
 Richer overlay:: Streak, win rate and current MMR/rank are already served; later:
   opponent name/rating and civ picks (needs live-lobby detection -- less reliable).
+
+[[config-ui]]
+=== Browser configuration (implemented)
+
+To make first use easy (no hand-editing a config file), the service serves a small
+web UI from the same localhost origin as the overlay:
+
+* `GET /setup` -- guided first-run page: enter the profile id, look it up
+  (`getPersonalStat` -> alias, see <<arch-datashape>>) to confirm the account by name,
+  then save. Shown automatically on first run (the CLI opens the browser; `--no-browser`
+  suppresses it). The live config file is `settings.env` (renamed from a leading-dot
+  `.env`, which is awkward to create/edit on Windows).
+* `GET /config` -- a raw `settings.env` editor, validated before it is written.
+* Writes are applied *live* via a shared config store: overlay file, poll interval,
+  profile id and baseline take effect without a restart (changing profile/baseline
+  restarts the session); only `PORT`/`BIND_HOST` need a restart (a bound socket can't
+  move). Config files are written atomically (temp + replace).
+
+.Threat model
+The config pages are the first *write* surface, and a localhost port is reachable by
+any web page the streamer visits. Two guards protect it (both return 403):
+
+* *Host allowlist* -- requests whose `Host` is not a loopback literal are refused,
+  which defeats *DNS rebinding* (the attacker's page carries its own hostname).
+* *Cross-site check* -- writes require a same-origin `Sec-Fetch-Site` (or a loopback
+  `Origin`), which defeats *CSRF* (a foreign page POSTing to the endpoint).
+
+No auth/HTTPS: the surface is localhost-only and single-user by design. If it ever
+binds beyond loopback or grows multi-user, that assumption must be revisited.
 
 [[arch-stack]]
 === Tech stack
@@ -187,7 +216,9 @@ Richer overlay:: Streak, win rate and current MMR/rank are already served; later
   returns recent matches including per-player win/loss `outcome`, no auth. The
   recommended data source for automation. No published API terms; treat as
   best-effort (availability not guaranteed, rate limits undocumented -- hence a
-  conservative 60 s poll default).
+  conservative 60 s poll default). The sibling `getPersonalStat` endpoint (same host,
+  same query shape) returns `statGroups[].members[].alias` -- used by the setup page
+  to confirm a profile id by player name.
 aoe2.net:: *Deprecated / sunset.* Former community API; do not build on it.
 aoe2companion:: Companion app; its legacy match-history endpoint lags 1-2 hours --
   too stale for live counting.
