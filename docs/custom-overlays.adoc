@@ -1,11 +1,11 @@
-= Authoring an overlay for aoe2-winloss
+= Building a custom overlay for aoe2-winloss
 
 How to build an alternative overlay HTML (for a human or an agent). The service
 can serve *any* overlay file you point it at -- this document is the contract it
 must satisfy plus the OBS/Streamlabs steps to display it.
 
-The bundled link:overlay.html[overlay.html] is a reference implementation; copy it
-as a starting point.
+The bundled link:../overlay/overlay.html[overlay/overlay.html] is a reference
+implementation; copy it as a starting point.
 
 == How the service serves an overlay
 
@@ -22,7 +22,7 @@ Your overlay fetches `state` (a *relative* URL -- same origin, so no CORS and no
 port to hard-code) and receives this JSON. Authoritative schema:
 link:../schema/state.schema.json[schema/state.schema.json]; per-field meaning and
 data source: the design doc's data dictionary
-(link:../DESIGN.adoc#arch-dictionary[DESIGN.adoc]).
+(link:design.adoc#arch-dictionary[design.adoc]).
 
 [cols="1,1,3", options="header"]
 |===
@@ -87,7 +87,7 @@ layout that depends on the browser-source size (see <<obs>>).
 [[selecting]]
 == Selecting your overlay
 
-. Put your `.html` in this `overlay/` folder (e.g. `overlay/minimal.html`).
+. Put your `.html` in the `overlay/` folder (e.g. `overlay/minimal.html`).
 . In `settings.env`, set the filename (looked up in `overlay/`; an absolute path is used as-is):
 +
 ----
