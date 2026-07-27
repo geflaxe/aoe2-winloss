@@ -18,8 +18,9 @@ def test_main_reports_bad_config_without_serving(tmp_path):
     # Seed a complete .env from the template (no server started), then corrupt the
     # profile id. main() must surface the bad config as exit code 2 -- exercising the
     # sync/load/build_config wiring -- rather than reaching the blocking server.
-    env = tmp_path / ".env"
+    env = tmp_path / "settings.env"
     config.sync_env_file(env)
-    text = env.read_text(encoding="utf-8").replace("199325", "not-a-number")
+    text = env.read_text(encoding="utf-8").replace("AOE2_PROFILE_ID=",
+                                                   "AOE2_PROFILE_ID=not-a-number")
     env.write_text(text, encoding="utf-8")
     assert cli.main(["--env", str(env)]) == 2

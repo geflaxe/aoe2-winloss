@@ -75,8 +75,8 @@ serves both the overlay and any future chat commands, so the two can never disag
 
 [[arch-transport]]
 .Locked decisions
-Config format:: *env-style* -- a shell-sourceable `.env` (committed template
-  `dot.env.example`), chosen for easy editing by non-technical users. Not a JSON
+Config format:: *env-style* -- a shell-sourceable `settings.env` (committed template
+  `settings.example.env`), chosen for easy editing by non-technical users. Not a JSON
   interface, so no JSON Schema is needed for it (unlike `/state`).
 Overlay transport:: a *local HTTP endpoint* the Browser source reads.
 Update model:: *pull on both hops* -- the service polls the game API (the API

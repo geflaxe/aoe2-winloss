@@ -3,30 +3,48 @@ import pytest
 from aoe2winloss import config
 
 
+def configured(**overrides):
+    """Template defaults with a valid profile id filled in.
+
+    The shipped template leaves AOE2_PROFILE_ID blank ("not configured yet"), so a
+    profile id must be supplied before build_config succeeds.
+    """
+    env = dict(config.load_defaults())
+    env["AOE2_PROFILE_ID"] = "199325"
+    env.update(overrides)
+    return env
+
+
 def test_config_reads_values_from_the_env_mapping():
-    # The template is the single source; building from it yields its values.
     defaults = config.load_defaults()
     assert defaults["POLL_INTERVAL_SECONDS"] == "60"
-    cfg = config.build_config(defaults)
+    assert defaults["AOE2_PROFILE_ID"] == ""  # blank on purpose in the template
+    cfg = config.build_config(configured())
+    assert cfg.profile_id == 199325
     assert cfg.poll_interval == 60
     assert cfg.port == int(defaults["PORT"])
     assert cfg.session_baseline == defaults["SESSION_BASELINE"]
     assert cfg.overlay_file == defaults["OVERLAY_FILE"]
 
 
+def test_blank_profile_id_is_rejected():
+    # A blank id (the unconfigured template state) must not build a Config.
+    with pytest.raises(ValueError):
+        config.build_config(config.load_defaults())
+
+
 def test_missing_key_raises():
-    incomplete = dict(config.load_defaults())
+    incomplete = configured()
     del incomplete["PORT"]
     with pytest.raises(KeyError):
         config.build_config(incomplete)
 
 
 def test_check_updates_boolean_parsing():
-    base = config.load_defaults()
-    assert config.build_config({**base, "CHECK_UPDATES": "true"}).check_updates is True
+    assert config.build_config(configured(CHECK_UPDATES="true")).check_updates is True
     # An explicit false must map to False, not the default (AGENTS boolean rule).
-    assert config.build_config({**base, "CHECK_UPDATES": "false"}).check_updates is False
-    assert config.build_config({**base, "CHECK_UPDATES": "0"}).check_updates is False
+    assert config.build_config(configured(CHECK_UPDATES="false")).check_updates is False
+    assert config.build_config(configured(CHECK_UPDATES="0")).check_updates is False
 
 
 def test_parse_env_handles_export_and_inline_comments():
@@ -45,7 +63,7 @@ def test_parse_env_handles_export_and_inline_comments():
 
 
 def test_sync_env_file_creates_then_is_stable(tmp_path):
-    target = tmp_path / ".env"
+    target = tmp_path / "settings.env"
     created, added = config.sync_env_file(target)
     assert created is True and added == []
     assert "AOE2_PROFILE_ID" in target.read_text(encoding="utf-8")
@@ -55,7 +73,7 @@ def test_sync_env_file_creates_then_is_stable(tmp_path):
 
 
 def test_sync_env_file_appends_missing_keys(tmp_path):
-    target = tmp_path / ".env"
+    target = tmp_path / "settings.env"
     # A pre-existing file missing keys the template has.
     target.write_text("AOE2_PROFILE_ID=123\n", encoding="utf-8")
     created, added = config.sync_env_file(target)

@@ -1,19 +1,23 @@
 """Shared test helpers.
 
-The placeholder profile id is read from the single source of defaults
-(``dot.env.example``) rather than duplicated as a literal here -- and the recorded
-fixture was captured for that same profile, so the two stay in step.
+The template ``settings.example.env`` now ships a blank profile id (blank = "not
+configured yet"), so the fixture's profile id is pinned here instead. The recorded
+fixtures (``recent_matches.json`` / ``personal_stat.json``) were both captured for
+this public profile -- the pro player Hera -- so they stay in step.
 """
 
 import json
 from pathlib import Path
 
-from aoe2winloss.config import load_defaults
+PLACEHOLDER_PROFILE_ID = 199325
 
-PLACEHOLDER_PROFILE_ID = int(load_defaults()["AOE2_PROFILE_ID"])
-
-FIXTURE = Path(__file__).parent / "fixtures" / "recent_matches.json"
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def load_matches():
-    return json.loads(FIXTURE.read_text(encoding="utf-8"))["matchHistoryStats"]
+    text = (FIXTURES / "recent_matches.json").read_text(encoding="utf-8")
+    return json.loads(text)["matchHistoryStats"]
+
+
+def load_personal_stat():
+    return json.loads((FIXTURES / "personal_stat.json").read_text(encoding="utf-8"))

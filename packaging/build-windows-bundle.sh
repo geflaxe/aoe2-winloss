@@ -37,7 +37,7 @@ rm -f "$EMBED_ZIP"
 
 # 2. App files (source stays plain -> updates just replace these)
 cp -r "$ROOT/aoe2winloss" "$ROOT/overlay" "$ROOT/schema" "$ROOT/licenses" "$DIST/"
-cp "$ROOT/aoe2-winloss" "$ROOT/dot.env.example" "$ROOT/LICENSE" "$DIST/"
+cp "$ROOT/aoe2-winloss" "$ROOT/settings.example.env" "$ROOT/LICENSE" "$DIST/"
 for doc in README.adoc QUICKSTART.adoc DEPENDENCIES.adoc; do cp "$ROOT/$doc" "$DIST/"; done
 find "$DIST" -name '__pycache__' -type d -prune -exec rm -rf {} +
 find "$DIST" -name '*.pyc' -delete
