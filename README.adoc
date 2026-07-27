@@ -1,0 +1,133 @@
+= aoe2-winloss
+
+Local session win/loss counter overlay for streaming Age of Empires II:
+Definitive Edition on Twitch. It shows your ranked wins/losses (and net ELO) for
+the *current streaming session* as an OBS / Streamlabs *Browser source*.
+
+This is *slice 1* (walking skeleton). Just want to *use* it? See
+link:QUICKSTART.adoc[QUICKSTART.adoc].
+
+== Background
+
+Goal: a live per-stream-session win/loss counter (e.g. `W 4 - L 2 . +48`) for
+ranked AoE2 that resets each stream. Existing AoE2 stream overlays only show
+current-match ELO/rank -- none track a session W/L tally -- so this is a small
+custom build.
+
+Approach (chosen after weighing manual chat-bot / widget counters against
+automation): a local Python service polls the *official World's Edge match-history
+API* for the streamer's profile and counts ranked games since the session began.
+Key decisions:
+
+* *Ranked automatch only* -- the API is reliable for `AUTOMATCH` games; custom
+  lobbies are inconsistently reported.
+* *Single local source of truth* -- one service owns the count and serves it over
+  a localhost HTTP endpoint; the overlay (and, later, chat commands) only read it.
+* *Optional, non-invasive* -- a separate process plus a Browser source, never an
+  OBS plugin; turning it off leaves streaming untouched, and the overlay fails
+  silent if the service or API is unavailable.
+* *Pull / pull* -- the service polls the API (no push exists); the overlay
+  short-polls the service.
+
+Full rationale, trade-offs and the roadmap (hotkeys, chat commands, control UI,
+richer stats) are in link:DESIGN.adoc[the design doc].
+Outside dependencies are catalogued in link:DEPENDENCIES.adoc[DEPENDENCIES.adoc].
+
+== How it works
+
+A small local Python service polls the official World's Edge match-history API for
+your profile, counts ranked games finished since the session started, and serves a
+tiny overlay page plus a `/state` JSON endpoint on localhost. The overlay page
+(added as a Browser source) pulls `/state` and renders the counter. It is a fully
+optional add-on: stop the process and hide the Browser source, and normal streaming
+is completely unaffected.
+
+== What the overlay shows
+
+`W` wins and `L` losses this session, plus (when available): the net ELO change,
+`WR` session win rate, `STRK` current win/loss streak, and `MMR` current rating.
+Each value's exact meaning and data source is catalogued in the design doc's
+link:DESIGN.adoc#arch-dictionary[data dictionary], and the `/state` payload
+is specified by `schema/state.schema.json`. You can swap in your own overlay design
+-- see link:overlay/AUTHORING.adoc[overlay/AUTHORING.adoc].
+
+== Requirements
+
+* Python 3.8+ -- *standard library only*, nothing to install at runtime.
+* Runs on Linux, macOS and Windows.
+
+== Configure
+
+. Copy the template to the live config:
++
+[source]
+----
+cp dot.env.example .env       # Windows: copy dot.env.example .env
+----
+. Edit `.env` and set `AOE2_PROFILE_ID` to your own id (see <<profile-id>>). The
+  shipped value is a placeholder that returns live data for testing.
+
+.Config keys
+AOE2_PROFILE_ID:: your AoE2 (Relic) profile id
+PORT:: local port for the overlay (default 8777)
+POLL_INTERVAL_SECONDS:: API poll cadence in seconds (default 60)
+BIND_HOST:: bind address (default 127.0.0.1, localhost only)
+SESSION_BASELINE:: `now` (count games after start) or `last:<N>` (count the last N ranked games -- handy for testing)
+OVERLAY_FILE:: overlay HTML to serve (a filename in `overlay/`, or an absolute path); see link:overlay/AUTHORING.adoc[overlay/AUTHORING.adoc] to build your own
+CHECK_UPDATES:: check GitHub for a newer release on startup and print a notice (`true`/`false`)
+
+== Run
+
+[source]
+----
+./run.sh            # Linux/macOS   (or: python3 aoe2-winloss)
+run.bat             # Windows       (or: python aoe2-winloss)
+----
+
+Then open `http://127.0.0.1:8777/` to preview. In OBS/Streamlabs add a *Browser
+source* with that same URL (size about 600x140).
+
+Flags: `--version`, `-h`/`--help`, `-q`/`--quiet`, `--env <path>`.
+
+== Distribution & updates
+
+Non-technical users get a *no-install Windows bundle*: a zip containing the app plus a
+portable Python, run by double-clicking `Start AoE2 Counter.bat`. Build it with:
+
+[source]
+----
+packaging/build-windows-bundle.sh     # downloads Python embeddable, writes build/*.zip
+----
+
+Releases are published on GitHub; on startup the tool checks for a newer release and
+prints a one-line notice (disable with `CHECK_UPDATES=false`). Updating = unzip the new
+release over the old folder -- `.env` and custom overlays are preserved and new config
+keys are auto-added (`sync_env_file`). Streamer-facing steps: link:QUICKSTART.adoc[QUICKSTART.adoc].
+
+[[profile-id]]
+== Finding your profile id
+
+Go to link:https://www.aoe2insights.com/[aoe2insights.com], search your in-game
+alias, open your profile, and copy the *Relic ID shown on the profile page* into
+`AOE2_PROFILE_ID`.
+
+WARNING: Use the Relic ID *shown on the page* -- *not* the number in the URL
+(`/user/<number>/`). That URL number is aoe2insights' own internal id (a different
+namespace) and will not work with the API. The Relic id is also not your Steam id.
+
+== Test
+
+[source]
+----
+pytest -q
+----
+
+Unit tests cover the pure counting logic (`aoe2winloss/core.py`) against a recorded
+fixture; a schema test validates the `/state` payload against
+`schema/state.schema.json` with `check-jsonschema`.
+
+== Scope (slice 1)
+
+Counts *ranked automatch* games only; reset = restart the tool. Not yet included
+(see the design doc): hotkeys / manual correction, Twitch chat commands, a control
+UI, and richer stats (streak, win rate, MMR, opponent/civ).
