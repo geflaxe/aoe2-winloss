@@ -1,5 +1,6 @@
-# Live config (copy settings.example.env -> settings.env and edit)
-settings.env
+# Live config (copy settings.example.env -> settings.env and edit).
+# Glob also covers backups/temp writes (settings.env.bak, settings.env.tmp).
+settings.env*
 .env
 
 # Python
