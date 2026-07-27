@@ -1,0 +1,27 @@
+{
+  "result": {
+    "code": 0,
+    "message": "SUCCESS"
+  },
+  "statGroups": [
+    {
+      "id": 297,
+      "name": "",
+      "type": 1,
+      "members": [
+        {
+          "profile_id": 199325,
+          "name": "/steam/76561198449406083",
+          "alias": "VIT | Hera",
+          "personal_statgroup_id": 297,
+          "xp": 13388,
+          "level": 4,
+          "leaderboardregion_id": 3,
+          "country": "ca",
+          "clanlist_name": ""
+        }
+      ]
+    }
+  ],
+  "leaderboardStats": []
+}
