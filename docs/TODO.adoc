@@ -1,0 +1,105 @@
+= aoe2-winloss -- TODO / roadmap
+:toc: left
+:toclevels: 2
+:sectanchors:
+
+The single task tracker for planned work and ideas. For the "why" behind the
+current design -- architecture, locked decisions, threat model -- see
+link:design.adoc[design.adoc]; this file is the actionable companion to it.
+
+Items are grouped by theme and tagged with a rough effort (_small_ / _medium_ /
+_large_). Several build on the same foundation (the runtime-control endpoints), so
+mind the cross-references before starting one in isolation.
+
+== Recently shipped
+
+So completed work does not read as pending:
+
+* *First-run setup page* (`/setup`) -- profile-id entry with a name lookup to confirm
+  the account.
+* *Raw config editor* (`/config`) -- validated, applied live where possible.
+* *Live config apply* -- shared config store; only `PORT`/`BIND_HOST` need a restart.
+* *Update check* on startup; *config self-heal* (template gains keys on upgrade).
+
+== Control UI (browser panel)
+
+Turning the browser UI from "setup + raw editor" into a friendly control panel. The
+setup page and raw editor already exist (see
+link:design.adoc#config-ui[design.adoc -- Browser configuration]); this is the
+"still to come" half of that roadmap entry, plus new UX ideas.
+
+Form-based config panel:: Replace raw `settings.env` editing on `/config` with proper
+  fields (number for poll interval, toggle for the update check, choices for the
+  session baseline). Keep the raw editor available behind an "advanced" link. _New
+  idea; medium._
+Overlay picker + live preview:: Choose among `overlay/*.html` from a menu with an
+  iframe preview, instead of typing a filename into `OVERLAY_FILE`. _New idea;
+  small--medium._
+Status / debug panel:: Show last poll time, API reachable?, current profile id +
+  looked-up alias, live W/L, and the active baseline; optionally the raw last match
+  for troubleshooting. Directly answers the README's "if something's off" section.
+  _Roadmap ("debug info"); small._
+Runtime controls:: The HTTP foundation the panel buttons (and hotkeys, and chat
+  commands) all drive: `POST /reset` (start a fresh session without restarting the
+  console), `POST /adjust` (manual +/- for a missed game), and a live poll-interval
+  control. _Roadmap ("runtime controls"); medium._
+Consistent navigation:: A shared nav/header across the setup, config and (future)
+  status pages, instead of the current ad-hoc footer links, so moving between the web
+  UI pages is obvious from anywhere. _New idea; small._
+Profile selection by URL:: On the setup page, accept a pasted profile *URL* (e.g. from
+  aoe2insights.com) in addition to a raw id, and resolve it to the Relic id -- removing
+  the README's biggest footgun. Note: the number in the aoe2insights `/user/<n>/` URL
+  is *not* the Relic id, so URL support must parse/resolve per source, not just scrape
+  digits; confirm the resolved account via the existing name lookup. _New idea;
+  small--medium._
+
+== Manual correction (hotkeys)
+
+Increment/reset from outside the browser, for ranked games the API misses or delays.
+Builds on the `POST /reset` / `POST /adjust` endpoints above -- do those first.
+
+.Verified gotchas
+* Global hotkeys *do not fire in exclusive fullscreen* -- use *borderless windowed*
+  (AoE2 DE supports it).
+* Prefer Ctrl/Alt combos over bare F-keys (some games swallow them).
+* A *Stream Deck* sidesteps the fullscreen issue entirely.
+
+Options: OBS global hotkeys, AutoHotkey, or a Stream Deck button hitting the local
+endpoints. _Roadmap; medium._
+
+== Twitch chat commands
+
+The *local service reads Twitch chat directly* (IRC/EventSub) rather than delegating
+to a cloud bot, so the count keeps one owner.
+
+.Planned command split
+* Viewer-readable (Everyone): `!record`, `!elo`.
+* Broadcaster & mods only: `!win`, `!loss`, `!reset`, `!fix` -- these reuse the
+  runtime-control endpoints.
+
+_Roadmap; large. Likely the point to consider the FastAPI evolution below (async chat
++ push)._
+
+== Richer overlay
+
+Beyond the current W/L, win rate, streak and MMR:
+
+Opponent name / rating:: Show who you are playing and their rating. Needs live-lobby
+  detection, which is *less reliable* than the finished-match history the tool uses
+  today. _Roadmap; medium--large._
+Civ picks:: Show the civilizations chosen. Same live-lobby caveat. _Roadmap;
+  medium--large._
+
+== Accuracy & ladders
+
+Ladder pinning:: `currentRating` currently reflects whichever ladder was played most
+  recently (1v1 vs team), so it can hop between ladders across sessions. Pin it to a
+  chosen leaderboard instead. _Known limitation (see
+  link:design.adoc#arch-dictionary[design.adoc -- data dictionary]); medium._
+
+== Tech evolution
+
+FastAPI swap:: Swapping the stdlib `http.server` for *FastAPI* is the natural point to
+  add push (WebSocket/SSE, replacing the overlay's 1.5s poll) or async chat. The pure
+  `core` module is unaffected. Architectural rather than directly user-facing; revisit
+  when chat commands or push land. _Large._
