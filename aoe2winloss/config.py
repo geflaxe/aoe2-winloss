@@ -99,6 +99,58 @@ def sync_env_file(path):
     return False, missing
 
 
+def _atomic_write(path, text):
+    """Write ``text`` to ``path`` atomically (temp file + os.replace).
+
+    Avoids leaving a half-written config if the process dies mid-write -- the live
+    file is either the old content or the complete new content, never a fragment.
+    """
+    p = Path(path)
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, p)  # atomic on the same filesystem
+
+
+def update_env_values(path, updates):
+    """Set ``KEY=value`` for each key in ``updates``, preserving comments and order.
+
+    Rewrites the matching assignment lines in place and appends any keys not already
+    present. Written atomically. Used by the setup page to store the profile id
+    without disturbing the rest of the file.
+    """
+    p = Path(path)
+    lines = p.read_text(encoding="utf-8").splitlines() if p.exists() else []
+    remaining = dict(updates)
+    out = []
+    for line in lines:
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#") and "=" in stripped:
+            key = stripped.split("=", 1)[0].strip()
+            if key.startswith("export "):
+                key = key[len("export "):].strip()
+            if key in remaining:
+                out.append(f"{key}={remaining.pop(key)}")
+                continue
+        out.append(line)
+    for key, value in remaining.items():
+        out.append(f"{key}={value}")
+    text = "\n".join(out)
+    if not text.endswith("\n"):
+        text += "\n"
+    _atomic_write(p, text)
+
+
+def write_env_text(path, text):
+    """Validate raw settings.env ``text`` then write it atomically.
+
+    Builds a Config from the parsed text first, so an invalid edit (missing key,
+    non-numeric port) raises before the file is touched -- the user can't lock
+    themselves out through the raw editor.
+    """
+    build_config(parse_env_text(text))  # raises ValueError/KeyError on bad input
+    _atomic_write(path, text)
+
+
 @dataclass
 class Config:
     profile_id: Optional[int]  # None = not configured yet (blank in the file)

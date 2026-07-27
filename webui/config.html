@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>aoe2-winloss &mdash; config</title>
+<!-- Self-contained app page (no external requests). Raw settings.env editor. -->
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 2rem 1rem;
+    font: 16px/1.5 system-ui, "Segoe UI", Arial, sans-serif;
+    background: #f4f5f7; color: #1c2024;
+    display: flex; justify-content: center;
+  }
+  main { width: 100%; max-width: 44rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  p.lede { margin: 0 0 1.25rem; color: #5b636b; }
+  textarea {
+    width: 100%; min-height: 20rem; resize: vertical;
+    font: 14px/1.5 ui-monospace, "SFMono-Regular", Consolas, monospace;
+    padding: .8rem; border: 1px solid #c4c9ce; border-radius: 10px;
+    background: #fff; color: inherit; white-space: pre; overflow-wrap: normal; overflow-x: auto;
+  }
+  .bar { display: flex; gap: .5rem; align-items: center; margin-top: .9rem; }
+  button {
+    padding: .6rem 1rem; font-size: 1rem; font-weight: 600; cursor: pointer;
+    border: 0; border-radius: 8px; background: #2f6feb; color: #fff;
+  }
+  button.secondary { background: #e6e8eb; color: #1c2024; }
+  button:disabled { opacity: .55; cursor: default; }
+  a { color: #2f6feb; }
+  #msg { margin-left: .25rem; }
+  .error { color: #b42318; }
+  .ok { color: #067647; }
+  .muted { color: #5b636b; }
+  footer { margin-top: 1.25rem; font-size: .875rem; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #16191d; color: #e6e8eb; }
+    p.lede, .muted { color: #9aa2ab; }
+    textarea { background: #12151a; border-color: #3a424c; }
+    button.secondary { background: #2c323a; color: #e6e8eb; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Edit configuration</h1>
+  <p class="lede">The raw <code>settings.env</code>. Changes are validated before
+    saving and applied live where possible; <code>PORT</code> and
+    <code>BIND_HOST</code> need a restart.</p>
+
+  <textarea id="text" spellcheck="false" aria-label="settings.env contents"></textarea>
+  <div class="bar">
+    <button id="save" type="button">Save</button>
+    <button id="reload" class="secondary" type="button">Reload from disk</button>
+    <span id="msg" role="status" aria-live="polite"></span>
+  </div>
+
+  <footer><a href="setup">Back to guided setup</a> &middot; <a href="/">Overlay preview</a></footer>
+</main>
+
+<script>
+  (function () {
+    var text = document.getElementById("text");
+    var saveBtn = document.getElementById("save");
+    var reloadBtn = document.getElementById("reload");
+    var msg = document.getElementById("msg");
+
+    function esc(s) { return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[c]; }); }
+
+    function load() {
+      msg.innerHTML = "<span class='muted'>Loading&hellip;</span>";
+      fetch("api/settings-raw", { cache: "no-store" })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { text.value = j.text || ""; msg.innerHTML = ""; })
+        .catch(function () { msg.innerHTML = "<span class='error'>Could not load config.</span>"; });
+    }
+
+    function save() {
+      saveBtn.disabled = true;
+      msg.innerHTML = "<span class='muted'>Saving&hellip;</span>";
+      fetch("api/settings-raw", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: text.value })
+      }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
+        .then(function (res) {
+          saveBtn.disabled = false;
+          if (!res.ok) { msg.innerHTML = "<span class='error'>" + esc(res.body.error || "save failed") + "</span>"; return; }
+          var restart = (res.body.restart_keys || []);
+          msg.innerHTML = "<span class='ok'>Saved." +
+            (restart.length ? " Restart to apply: " + esc(restart.join(", ")) + "." : " Applied live.") + "</span>";
+        }).catch(function () {
+          saveBtn.disabled = false;
+          msg.innerHTML = "<span class='error'>Could not reach the service.</span>";
+        });
+    }
+
+    saveBtn.onclick = save;
+    reloadBtn.onclick = load;
+    load();
+  })();
+</script>
+</body>
+</html>

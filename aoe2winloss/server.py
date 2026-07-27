@@ -1,8 +1,14 @@
-"""Local HTTP server: serves the overlay page and the /state JSON payload.
+"""Local HTTP server: overlay + /state, plus the browser setup / config UI.
 
 Serving the overlay from the same origin lets the page fetch 'state' with a
 relative URL -- so there is no CORS and no port baked into the HTML. Binds to
 localhost only; nothing is exposed to the network.
+
+The setup/config pages add the first *write* surface. A localhost port is still
+reachable by any web page the user visits, so those endpoints are guarded:
+- a Host-header allowlist (loopback literal) defeats DNS rebinding, and
+- an Origin / Sec-Fetch-Site check on writes defeats cross-site POSTs (CSRF).
+See ../DESIGN.adoc (Control UI + threat model).
 """
 
 from __future__ import annotations
@@ -10,11 +16,17 @@ from __future__ import annotations
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlparse
 
-from . import __version__
+from . import __version__, api, config
 
-# Default location for bundled overlays; the served file is chosen via config.
+# Bundled overlays and the web-UI pages (setup/config). Distinct dirs: overlays are
+# stream graphics, webui pages are app control surfaces.
 OVERLAY_DIR = Path(__file__).resolve().parent.parent / "overlay"
+WEBUI_DIR = Path(__file__).resolve().parent.parent / "webui"
+
+# Hostnames that count as "this machine" for the Host/Origin guards.
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
 
 
 def resolve_overlay_path(overlay_file):
@@ -23,10 +35,22 @@ def resolve_overlay_path(overlay_file):
     return p if p.is_absolute() else OVERLAY_DIR / p
 
 
+def _hostname(host_header):
+    """Extract the hostname from a Host header value, dropping any :port."""
+    if not host_header:
+        return ""
+    # Bracketed IPv6 (e.g. [::1]:8777) or host:port; rsplit only on a numeric port.
+    if host_header.startswith("["):
+        return host_header.split("]", 1)[0] + "]"
+    head, _, tail = host_header.rpartition(":")
+    return head if head and tail.isdigit() else host_header
+
+
 def make_handler(runtime):
     class Handler(BaseHTTPRequestHandler):
         server_version = f"aoe2-winloss/{__version__}"
 
+        # --- response helpers -------------------------------------------------
         def _send(self, code, body, content_type):
             self.send_response(code)
             self.send_header("Content-Type", content_type)
@@ -35,11 +59,55 @@ def make_handler(runtime):
             self.end_headers()
             self.wfile.write(body)
 
+        def _send_json(self, code, obj):
+            self._send(code, json.dumps(obj).encode("utf-8"),
+                       "application/json; charset=utf-8")
+
+        # --- security guards --------------------------------------------------
+        def _host_ok(self):
+            """Reject requests whose Host isn't a loopback literal (DNS-rebinding guard)."""
+            return _hostname(self.headers.get("Host", "")) in LOOPBACK_HOSTS
+
+        def _csrf_ok(self):
+            """Reject cross-site writes. Prefer Sec-Fetch-Site; fall back to Origin.
+
+            A browser driven by a malicious page sends Sec-Fetch-Site: cross-site
+            (or an Origin on a foreign host) on a POST; non-browser clients (curl,
+            tests) send neither and are allowed -- they already run locally.
+            """
+            site = self.headers.get("Sec-Fetch-Site")
+            if site is not None:
+                return site in ("same-origin", "same-site", "none")
+            origin = self.headers.get("Origin")
+            if origin is None:
+                return True
+            return (urlparse(origin).hostname or "") in LOOPBACK_HOSTS
+
+        def _deny(self):
+            self._send(403, b"forbidden", "text/plain; charset=utf-8")
+
+        def _read_json_body(self):
+            length = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(length) if length > 0 else b""
+            if not raw:
+                return {}
+            try:
+                return json.loads(raw.decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                return None
+
+        def _serve_page(self, filename):
+            try:
+                html = (WEBUI_DIR / filename).read_bytes()
+            except OSError:
+                self._send(500, b"page missing", "text/plain; charset=utf-8")
+                return
+            self._send(200, html, "text/html; charset=utf-8")
+
+        # --- routing ----------------------------------------------------------
         def do_GET(self):
             path = self.path.split("?", 1)[0].rstrip("/")
             if path in ("", "/overlay", "/index.html"):
-                # Resolve per request from the live config, so both editing the served
-                # file and switching OVERLAY_FILE take effect with no restart.
                 overlay_path = resolve_overlay_path(runtime.store.get().overlay_file)
                 try:
                     html = overlay_path.read_bytes()
@@ -48,10 +116,77 @@ def make_handler(runtime):
                     return
                 self._send(200, html, "text/html; charset=utf-8")
             elif path == "/state":
-                body = json.dumps(runtime.state.snapshot()).encode("utf-8")
-                self._send(200, body, "application/json; charset=utf-8")
+                self._send(200, json.dumps(runtime.state.snapshot()).encode("utf-8"),
+                           "application/json; charset=utf-8")
+            elif path in ("/setup", "/config", "/api/settings-raw"):
+                # Config surface: loopback-only (do not reveal or serve to a rebind).
+                if not self._host_ok():
+                    return self._deny()
+                if path == "/setup":
+                    self._serve_page("setup.html")
+                elif path == "/config":
+                    self._serve_page("config.html")
+                else:
+                    self._get_settings_raw()
             else:
                 self._send(404, b"not found", "text/plain; charset=utf-8")
+
+        def do_POST(self):
+            path = self.path.split("?", 1)[0].rstrip("/")
+            if path not in ("/api/lookup", "/api/setup", "/api/settings-raw"):
+                return self._send(404, b"not found", "text/plain; charset=utf-8")
+            if not self._host_ok() or not self._csrf_ok():
+                return self._deny()
+            body = self._read_json_body()
+            if body is None:
+                return self._send_json(400, {"error": "invalid JSON body"})
+            if path == "/api/lookup":
+                self._post_lookup(body)
+            elif path == "/api/setup":
+                self._post_setup(body)
+            else:
+                self._post_settings_raw(body)
+
+        # --- endpoint handlers ------------------------------------------------
+        def _post_lookup(self, body):
+            pid = str(body.get("profile_id", "")).strip()
+            if not pid.isdigit():
+                return self._send_json(400, {"error": "profile id must be a number"})
+            try:
+                alias = api.alias_for(int(pid))
+            except api.ApiError as exc:
+                return self._send_json(502, {"error": f"lookup failed: {exc}"})
+            if alias is None:
+                return self._send_json(404, {"error": "no player found for that id"})
+            self._send_json(200, {"profile_id": int(pid), "alias": alias})
+
+        def _post_setup(self, body):
+            pid = str(body.get("profile_id", "")).strip()
+            if not pid.isdigit():
+                return self._send_json(400, {"error": "profile id must be a number"})
+            config.update_env_values(runtime.store.env_path, {"AOE2_PROFILE_ID": pid})
+            try:
+                _, _, restart_keys = runtime.reload()
+            except (ValueError, KeyError) as exc:
+                return self._send_json(400, {"error": f"config invalid after save: {exc}"})
+            self._send_json(200, {"ok": True, "profile_id": int(pid),
+                                  "restart_keys": restart_keys})
+
+        def _get_settings_raw(self):
+            path = Path(runtime.store.env_path)
+            text = path.read_text(encoding="utf-8") if path.exists() else ""
+            self._send_json(200, {"text": text})
+
+        def _post_settings_raw(self, body):
+            text = body.get("text")
+            if not isinstance(text, str):
+                return self._send_json(400, {"error": "missing 'text'"})
+            try:
+                config.write_env_text(runtime.store.env_path, text)
+            except (ValueError, KeyError) as exc:
+                return self._send_json(400, {"error": f"invalid config: {exc}"})
+            _, _, restart_keys = runtime.reload()
+            self._send_json(200, {"ok": True, "restart_keys": restart_keys})
 
         def log_message(self, *args):
             # Silence the default per-request stderr access log; the poller logs instead.
