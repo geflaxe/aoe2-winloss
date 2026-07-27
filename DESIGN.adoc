@@ -4,9 +4,22 @@
 :sectanchors:
 
 Design and rationale for the per-stream-session win/loss counter (see
-link:README.adoc[README.adoc] for usage). This is the "why" behind the build:
+link:README.adoc[README.adoc] for streamer usage). This is the "why" behind the build:
 the chosen architecture, the locked decisions, the data dictionary the overlay
-renders, and the roadmap. Slice 1 (the walking skeleton) implements the core of it.
+renders, the roadmap, and how to run and configure it by hand (<<running>>).
+
+This is the *technical hub*. It also links the two other technical docs: the
+dependency catalogue (link:DEPENDENCIES.adoc[DEPENDENCIES.adoc]) and the
+overlay-authoring guide (link:overlay/AUTHORING.adoc[overlay/AUTHORING.adoc]).
+
+[NOTE]
+====
+The README and the web UI (the setup and `/config` pages) are the project's
+*non-technical* surfaces. They target streamers, describe only the one convenient
+path (download bundle -> double-click -> setup page), and MUST stay guided and free
+of unnecessary technical detail. Anything technical -- running from source, editing
+config by hand, flags, internals -- belongs *here*, not there.
+====
 
 [[goal]]
 == Goal
@@ -207,6 +220,59 @@ binds beyond loopback or grows multi-user, that assumption must be revisited.
 * *Evolution:* swapping the stdlib server for *FastAPI* is the natural point to add
   push (WebSocket/SSE) or async chat; the pure `core` module is unaffected.
 
+[[running]]
+== Running & configuring by hand
+
+For developers and non-Windows users. (Streamers use the no-install Windows bundle
+and the setup page -- see link:README.adoc[README.adoc].)
+
+=== Run from source
+
+Requires *Python 3.8+* -- standard library only, nothing to install. In the project folder:
+
+[source]
+----
+./run.sh            # Linux/macOS   (Windows: run.bat)   -- or: python3 aoe2-winloss
+----
+
+First run seeds `settings.env` from the template and opens the setup page in a browser.
+
+Flags:: `--version`, `-h`/`--help`, `-q`/`--quiet`, `--no-browser` (don't auto-open the
+  setup page), `--env <path>` (use a specific config file).
+
+=== Configure by hand
+
+Copy the template to the live file and edit it:
+
+[source]
+----
+cp settings.example.env settings.env      # Windows: copy settings.example.env settings.env
+----
+
+.Config keys (also documented inline in `settings.example.env`)
+AOE2_PROFILE_ID:: your AoE2 (Relic) profile id; blank means "not configured" and triggers the setup page
+PORT:: local port for the overlay and the config UI (default 8777)
+POLL_INTERVAL_SECONDS:: API poll cadence in seconds (default 60)
+BIND_HOST:: bind address (default 127.0.0.1, localhost only)
+SESSION_BASELINE:: `now` (count games after start) or `last:<N>` (count the last N ranked games -- handy for testing)
+OVERLAY_FILE:: overlay HTML to serve (a filename in `overlay/`, or an absolute path); build your own per link:overlay/AUTHORING.adoc[overlay/AUTHORING.adoc]
+CHECK_UPDATES:: check GitHub for a newer release on startup and print a notice (`true`/`false`)
+
+Edits -- via the `/config` page or a text editor -- take effect live, except `PORT` and
+`BIND_HOST`, which need a restart (see <<config-ui>>).
+
+=== Test
+
+[source]
+----
+pytest -q
+----
+
+Covers the pure counting logic against a recorded fixture, the config plumbing and live
+reload, the API client (offline), and the HTTP endpoints including the setup/config write
+guards. A schema test validates the `/state` payload against `schema/state.schema.json`
+with `check-jsonschema`.
+
 [[glossary]]
 == Glossary -- data sources
 
@@ -223,6 +289,6 @@ aoe2.net:: *Deprecated / sunset.* Former community API; do not build on it.
 aoe2companion:: Companion app; its legacy match-history endpoint lags 1-2 hours --
   too stale for live counting.
 AoE2 Insights:: Web stats/match-history site; good for manually finding a profile id
-  (see link:QUICKSTART.adoc[QUICKSTART.adoc]) or reviewing games, not a real-time API.
+  (see link:README.adoc[README.adoc]) or reviewing games, not a real-time API.
 Profile id:: A player's numeric AoE2 (Relic) identifier, distinct from the Steam id,
   required by the match-history API.
