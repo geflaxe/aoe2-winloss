@@ -27,10 +27,35 @@ def test_config_reads_values_from_the_env_mapping():
     assert cfg.overlay_file == defaults["OVERLAY_FILE"]
 
 
-def test_blank_profile_id_is_rejected():
-    # A blank id (the unconfigured template state) must not build a Config.
+def test_blank_profile_id_is_unconfigured_not_an_error():
+    # A blank id is the template's "not configured yet" state: profile_id is None
+    # and is_configured is False -- it routes to setup, it does not raise.
+    cfg = config.build_config(config.load_defaults())
+    assert cfg.profile_id is None
+    assert cfg.is_configured is False
+    # A non-blank but non-numeric id is a real error, though.
     with pytest.raises(ValueError):
-        config.build_config(config.load_defaults())
+        config.build_config(configured(AOE2_PROFILE_ID="not-a-number"))
+
+
+def test_configured_flag_true_with_real_id():
+    assert config.build_config(configured()).is_configured is True
+
+
+def test_config_store_reload_reports_changed_keys(tmp_path):
+    env = tmp_path / "settings.env"
+    config.sync_env_file(env)
+    env.write_text(env.read_text().replace("AOE2_PROFILE_ID=",
+                                           "AOE2_PROFILE_ID=199325"), encoding="utf-8")
+    store = config.ConfigStore(config.build_config(config.load_env_file(env)), env)
+    assert store.get().overlay_file == "overlay.html"
+    # Change one key on disk and reload: only that key is reported changed.
+    env.write_text(env.read_text().replace("OVERLAY_FILE=overlay.html",
+                                           "OVERLAY_FILE=retro.html"), encoding="utf-8")
+    new, changed = store.reload()
+    assert new.overlay_file == "retro.html"
+    assert changed == ["overlay_file"]
+    assert store.get().overlay_file == "retro.html"
 
 
 def test_missing_key_raises():

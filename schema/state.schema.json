@@ -16,6 +16,6 @@
     "session_started": { "type": "string", "format": "date-time", "description": "Session/service start time (UTC ISO-8601)." },
     "last_poll": { "type": ["string", "null"], "format": "date-time", "description": "Time of the last poll attempt, or null before the first poll." },
     "api_ok": { "type": "boolean", "description": "Whether the most recent poll succeeded." },
-    "profile_id": { "type": "integer", "description": "AoE2 (Relic) profile id being tracked." }
+    "profile_id": { "type": ["integer", "null"], "description": "AoE2 (Relic) profile id being tracked, or null before one is configured." }
   }
 }

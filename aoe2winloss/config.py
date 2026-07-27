@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import os
 import shutil
-from dataclasses import dataclass
+import threading
+from dataclasses import dataclass, fields
 from pathlib import Path
+from typing import Optional
 
 PACKAGE_ROOT = Path(__file__).resolve().parent.parent
 EXAMPLE_ENV = PACKAGE_ROOT / "settings.example.env"
@@ -60,7 +62,7 @@ def load_env_file(path):
 
 
 def load_defaults():
-    """Default values, read from the committed template ``dot.env.example``."""
+    """Default values, read from the committed template ``settings.example.env``."""
     return load_env_file(EXAMPLE_ENV)
 
 
@@ -75,7 +77,7 @@ def sync_env_file(path):
 
     - If ``path`` is missing, seed it from the template.
     - Otherwise append any keys the template has gained since (with the template's
-      value), so an older ``.env`` stays complete when the example grows a key.
+      value), so an older ``settings.env`` stays complete when the example grows a key.
 
     Returns ``(created, added_keys)``: ``created`` is True when the file was newly
     seeded; ``added_keys`` lists keys appended to a pre-existing file.
@@ -91,7 +93,7 @@ def sync_env_file(path):
     missing = [key for key in defaults if key not in existing]
     if missing:
         with p.open("a", encoding="utf-8") as handle:
-            handle.write("\n# added automatically to match dot.env.example\n")
+            handle.write("\n# added automatically to match settings.example.env\n")
             for key in missing:
                 handle.write(f"{key}={defaults[key]}\n")
     return False, missing
@@ -99,7 +101,7 @@ def sync_env_file(path):
 
 @dataclass
 class Config:
-    profile_id: int
+    profile_id: Optional[int]  # None = not configured yet (blank in the file)
     port: int
     poll_interval: int
     bind_host: str
@@ -107,15 +109,25 @@ class Config:
     overlay_file: str
     check_updates: bool
 
+    @property
+    def is_configured(self):
+        """True once a real profile id has been set (blank id -> not configured)."""
+        return self.profile_id is not None
+
 
 def build_config(env):
     """Coerce an already-loaded env mapping into a Config.
 
-    ``env`` is the parsed ``.env`` (seeded from the template), so every key is
-    expected to be present -- a missing key raises KeyError, surfaced by the CLI.
+    ``env`` is the parsed ``settings.env`` (seeded from the template), so every key
+    is expected to be present -- a missing key raises KeyError, surfaced by the CLI.
+
+    A *blank* ``AOE2_PROFILE_ID`` yields ``profile_id=None`` (not configured yet),
+    which is a valid state that routes the user to the setup page. A *non-blank but
+    non-numeric* id is a real error and raises ValueError.
     """
+    raw_profile_id = str(env["AOE2_PROFILE_ID"]).strip()
     return Config(
-        profile_id=int(env["AOE2_PROFILE_ID"]),
+        profile_id=int(raw_profile_id) if raw_profile_id else None,
         port=int(env["PORT"]),
         poll_interval=int(env["POLL_INTERVAL_SECONDS"]),
         bind_host=env["BIND_HOST"],
@@ -123,3 +135,35 @@ def build_config(env):
         overlay_file=env["OVERLAY_FILE"],
         check_updates=parse_bool(env["CHECK_UPDATES"]),
     )
+
+
+class ConfigStore:
+    """Thread-safe holder of the current Config, shared by the poller and server.
+
+    ``reload()`` re-reads the live config file and swaps in a fresh Config, so edits
+    made through the web UI take effect without a restart (for the keys that can be
+    applied live -- see the CLI's reload handling). ``env_path`` is the file it reads.
+    """
+
+    def __init__(self, cfg, env_path):
+        self._lock = threading.Lock()
+        self._cfg = cfg
+        self.env_path = Path(env_path)
+
+    def get(self):
+        with self._lock:
+            return self._cfg
+
+    def reload(self):
+        """Re-read the config file and swap in a new Config.
+
+        Returns ``(new_cfg, changed_keys)``. Raises (ValueError/KeyError) on an
+        invalid file, leaving the current config in place.
+        """
+        new = build_config(load_env_file(self.env_path))  # validate before swapping
+        with self._lock:
+            old = self._cfg
+            self._cfg = new
+        changed = [f.name for f in fields(Config)
+                   if getattr(old, f.name) != getattr(new, f.name)]
+        return new, changed

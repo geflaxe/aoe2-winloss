@@ -34,6 +34,26 @@ class SessionState:
         self.last_poll = None
         self.api_ok = False
 
+    def reconfigure(self, profile_id, session_baseline):
+        """Apply a live profile-id / baseline change: start a fresh session.
+
+        Changing who or what we track invalidates the running tally, so this resets
+        the baseline (re-established on the next poll) and zeroes the counters -- the
+        session effectively restarts from now.
+        """
+        with self._lock:
+            self.profile_id = profile_id
+            self.session_baseline = session_baseline
+            self.baseline_ids = None
+            self.session_started = time.time()
+            self.wins = 0
+            self.losses = 0
+            self.elo_delta = 0
+            self.streak = 0
+            self.current_rating = None
+            self.last_poll = None
+            self.api_ok = False
+
     def apply_poll(self, matches):
         """Fold a fresh match list into the session totals (first poll fixes baseline)."""
         with self._lock:
