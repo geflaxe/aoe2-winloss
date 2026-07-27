@@ -13,8 +13,9 @@ import time
 from pathlib import Path
 
 from . import __version__, api, update
-from .config import build_config, load_env_file, sync_env_file
-from .server import OVERLAY_DIR, make_server
+from .config import ConfigStore, build_config, load_env_file, sync_env_file
+from .runtime import Runtime
+from .server import make_server
 from .state import SessionState
 
 DEFAULT_ENV = Path(__file__).resolve().parent.parent / "settings.env"
@@ -37,49 +38,76 @@ class Logger:
         print(f"[{self._stamp()}] ERROR: {message}", file=sys.stderr, flush=True)
 
 
-def poll_loop(cfg, state, log, stop_event):
-    """Continue-on-error loop: poll, fold results, sleep; never crash on a bad poll."""
-    while not stop_event.is_set():
-        try:
-            matches = api.fetch_recent_matches(cfg.profile_id)
-            state.apply_poll(matches)
-            snap = state.snapshot()
-            log.info(
-                f"poll ok: W {snap['wins']} - L {snap['losses']} "
-                f"- ELO {snap['eloDelta']:+d} ({len(matches)} matches seen)"
-            )
-        except Exception as exc:  # noqa: BLE001 -- resilience is the point here
-            state.mark_poll_failed()
-            log.error(f"poll failed (will retry): {exc}")
-        stop_event.wait(cfg.poll_interval)
+def poll_loop(runtime):
+    """Continue-on-error loop: poll, fold results, sleep; never crash on a bad poll.
+
+    Reads the profile id / interval from the live config each pass, so a config
+    change applies without a restart. While unconfigured (no profile id) it idles
+    until the setup page provides one (which pokes the loop awake).
+    """
+    store, state, log = runtime.store, runtime.state, runtime.log
+    stop, poke = runtime.stop_event, runtime.poke_event
+    warned_unconfigured = False
+    while not stop.is_set():
+        cfg = store.get()
+        if cfg.is_configured:
+            warned_unconfigured = False
+            try:
+                matches = api.fetch_recent_matches(cfg.profile_id)
+                state.apply_poll(matches)
+                snap = state.snapshot()
+                log.info(
+                    f"poll ok: W {snap['wins']} - L {snap['losses']} "
+                    f"- ELO {snap['eloDelta']:+d} ({len(matches)} matches seen)"
+                )
+            except Exception as exc:  # noqa: BLE001 -- resilience is the point here
+                state.mark_poll_failed()
+                log.error(f"poll failed (will retry): {exc}")
+        elif not warned_unconfigured:
+            log.info("no profile id set yet -- open the setup page to configure it.")
+            warned_unconfigured = True
+        # Sleep out the interval, but wake early when poked (config change / shutdown).
+        poke.wait(cfg.poll_interval)
+        poke.clear()
 
 
-def run(cfg, log):
-    state = SessionState(cfg.profile_id, cfg.session_baseline)
-    overlay_path = Path(cfg.overlay_file)
-    if not overlay_path.is_absolute():
-        overlay_path = OVERLAY_DIR / overlay_path
-    server = make_server(cfg.bind_host, cfg.port, state, overlay_path)
-    stop_event = threading.Event()
-    poller = threading.Thread(
-        target=poll_loop, args=(cfg, state, log, stop_event), daemon=True
-    )
-    poller.start()
+def _open_browser(url, log):
+    """Best-effort: open the setup page in the user's browser. Never fatal."""
+    try:
+        import webbrowser
+        if webbrowser.open(url):
+            log.info("opened the setup page in your browser.")
+    except Exception:  # noqa: BLE001 -- the URL is already logged; opening is a nicety
+        pass
+
+
+def run(runtime, log, open_browser):
+    cfg = runtime.store.get()
+    server = make_server(cfg.bind_host, cfg.port, runtime)
+    threading.Thread(target=poll_loop, args=(runtime,), daemon=True).start()
     if cfg.check_updates:
         threading.Thread(
             target=update.check_for_update, args=(__version__, log), daemon=True
         ).start()
-    log.info(
-        f"serving overlay '{overlay_path.name}' at http://{cfg.bind_host}:{cfg.port}/ "
-        f"(profile {cfg.profile_id}, poll {cfg.poll_interval}s, baseline '{cfg.session_baseline}')"
-    )
-    log.info("add a Browser source in OBS/Streamlabs pointing at that URL. Ctrl+C to stop.")
+    base_url = f"http://{cfg.bind_host}:{cfg.port}/"
+    if cfg.is_configured:
+        log.info(
+            f"serving overlay '{cfg.overlay_file}' at {base_url} "
+            f"(profile {cfg.profile_id}, poll {cfg.poll_interval}s, baseline '{cfg.session_baseline}')"
+        )
+        log.info("add a Browser source in OBS/Streamlabs pointing at that URL. Ctrl+C to stop.")
+    else:
+        setup_url = base_url + "setup"
+        log.info(f"not configured yet -- open {setup_url} to enter your AoE2 profile id.")
+        if open_browser:
+            _open_browser(setup_url, log)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         log.info("shutting down.")
     finally:
-        stop_event.set()
+        runtime.stop_event.set()
+        runtime.poke_event.set()  # wake the poller so it exits promptly
         server.shutdown()
         server.server_close()
     return 0
@@ -98,6 +126,10 @@ def build_parser():
         help="Suppress informational output (errors are still shown).",
     )
     parser.add_argument(
+        "--no-browser", action="store_true",
+        help="Do not auto-open the setup page in a browser on first run.",
+    )
+    parser.add_argument(
         "--env", default=str(DEFAULT_ENV),
         help="Path to the settings.env config file (default: alongside the tool).",
     )
@@ -113,7 +145,7 @@ def main(argv=None):
         log.error(f"could not prepare config {args.env}: {exc}")
         return 2
     if created:
-        log.info(f"created {args.env} from template -- edit it to set your AoE2 profile id")
+        log.info(f"created {args.env} from template.")
     elif added:
         log.info(f"added new config keys to {args.env}: {', '.join(added)}")
     try:
@@ -121,8 +153,12 @@ def main(argv=None):
     except (ValueError, KeyError) as exc:
         log.error(f"bad config in {args.env}: {exc}")
         return 2
+    store = ConfigStore(cfg, args.env)
+    state = SessionState(cfg.profile_id, cfg.session_baseline)
+    runtime = Runtime(store, state, log)
+    open_browser = (not args.no_browser) and (not cfg.is_configured)
     try:
-        return run(cfg, log)
+        return run(runtime, log, open_browser)
     except OSError as exc:
         log.error(f"could not start server on {cfg.bind_host}:{cfg.port}: {exc}")
         return 1

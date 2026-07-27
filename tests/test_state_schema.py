@@ -15,9 +15,10 @@ SCHEMA = ROOT / "schema" / "state.schema.json"
 def _snapshots():
     matches = load_matches()
     fresh = SessionState(PROFILE, "now").snapshot()  # before any poll -> last_poll is null
+    unconfigured = SessionState(None, "now").snapshot()  # no profile id -> profile_id null
     polled_state = SessionState(PROFILE, "last:5")
     polled_state.apply_poll(matches)                 # after a poll -> last_poll is set
-    return [fresh, polled_state.snapshot()]
+    return [fresh, unconfigured, polled_state.snapshot()]
 
 
 @pytest.mark.skipif(

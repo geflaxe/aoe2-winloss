@@ -17,9 +17,13 @@ from . import __version__
 OVERLAY_DIR = Path(__file__).resolve().parent.parent / "overlay"
 
 
-def make_handler(state, overlay_path):
-    overlay_path = Path(overlay_path)
+def resolve_overlay_path(overlay_file):
+    """Map the OVERLAY_FILE config value to a path (relative -> under ``overlay/``)."""
+    p = Path(overlay_file)
+    return p if p.is_absolute() else OVERLAY_DIR / p
 
+
+def make_handler(runtime):
     class Handler(BaseHTTPRequestHandler):
         server_version = f"aoe2-winloss/{__version__}"
 
@@ -34,15 +38,17 @@ def make_handler(state, overlay_path):
         def do_GET(self):
             path = self.path.split("?", 1)[0].rstrip("/")
             if path in ("", "/overlay", "/index.html"):
+                # Resolve per request from the live config, so both editing the served
+                # file and switching OVERLAY_FILE take effect with no restart.
+                overlay_path = resolve_overlay_path(runtime.store.get().overlay_file)
                 try:
-                    # Read per request, so swapping the file needs no restart.
                     html = overlay_path.read_bytes()
                 except OSError:
                     self._send(500, b"overlay file missing", "text/plain; charset=utf-8")
                     return
                 self._send(200, html, "text/html; charset=utf-8")
             elif path == "/state":
-                body = json.dumps(state.snapshot()).encode("utf-8")
+                body = json.dumps(runtime.state.snapshot()).encode("utf-8")
                 self._send(200, body, "application/json; charset=utf-8")
             else:
                 self._send(404, b"not found", "text/plain; charset=utf-8")
@@ -54,6 +60,6 @@ def make_handler(state, overlay_path):
     return Handler
 
 
-def make_server(bind_host, port, state, overlay_path):
-    """Create (but do not start) a ThreadingHTTPServer serving ``overlay_path`` and ``state``."""
-    return ThreadingHTTPServer((bind_host, port), make_handler(state, overlay_path))
+def make_server(bind_host, port, runtime):
+    """Create (but do not start) a ThreadingHTTPServer bound to ``runtime``."""
+    return ThreadingHTTPServer((bind_host, port), make_handler(runtime))

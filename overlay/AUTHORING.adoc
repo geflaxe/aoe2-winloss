@@ -37,7 +37,7 @@ data source: the design doc's data dictionary
 | `session_started`| string (ISO-8601)  | When the session started
 | `last_poll`      | string or null     | Last poll time, null before the first poll
 | `api_ok`         | boolean            | Whether the most recent poll succeeded
-| `profile_id`     | integer            | Profile being tracked
+| `profile_id`     | integer or null    | Profile being tracked, null before one is configured
 |===
 
 == Output contract -- rendering rules

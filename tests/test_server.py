@@ -12,20 +12,44 @@ import urllib.request
 
 import pytest
 
+from aoe2winloss.config import Config, ConfigStore
+from aoe2winloss.runtime import Runtime
 from aoe2winloss.server import make_server
 from aoe2winloss.state import SessionState
 from support import PLACEHOLDER_PROFILE_ID as PROFILE, load_matches
+
+
+class _Log:
+    def info(self, *a):
+        pass
+
+    def error(self, *a):
+        pass
+
+
+def _runtime(overlay_path, polled=True):
+    cfg = Config(
+        profile_id=PROFILE, port=0, poll_interval=60, bind_host="127.0.0.1",
+        session_baseline="last:10", overlay_file=str(overlay_path), check_updates=False,
+    )
+    state = SessionState(cfg.profile_id, cfg.session_baseline)
+    if polled:
+        state.apply_poll(load_matches())
+    return Runtime(ConfigStore(cfg, "unused.env"), state, _Log())
+
+
+def _serve(runtime):
+    srv = make_server("127.0.0.1", 0, runtime)  # port 0 -> OS picks a free port
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    return srv, thread
 
 
 @pytest.fixture
 def server(tmp_path):
     overlay = tmp_path / "overlay.html"
     overlay.write_text("<!doctype html><title>t</title>OVERLAY", encoding="utf-8")
-    state = SessionState(PROFILE, "last:10")
-    state.apply_poll(load_matches())
-    srv = make_server("127.0.0.1", 0, state, overlay)  # port 0 -> OS picks a free port
-    thread = threading.Thread(target=srv.serve_forever, daemon=True)
-    thread.start()
+    srv, thread = _serve(_runtime(overlay))
     host, port = srv.server_address
     try:
         yield f"http://{host}:{port}"
@@ -72,11 +96,8 @@ def test_overlay_alias_paths_serve_the_same_html(server):
 
 
 def test_missing_overlay_file_returns_500(tmp_path):
-    missing = tmp_path / "gone.html"  # never created
-    state = SessionState(PROFILE, "now")
-    srv = make_server("127.0.0.1", 0, state, missing)
-    thread = threading.Thread(target=srv.serve_forever, daemon=True)
-    thread.start()
+    runtime = _runtime(tmp_path / "gone.html", polled=False)  # overlay never created
+    srv, thread = _serve(runtime)
     host, port = srv.server_address
     try:
         with pytest.raises(urllib.error.HTTPError) as excinfo:
