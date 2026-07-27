@@ -1,0 +1,197 @@
+= aoe2-winloss -- design notes
+:toc: left
+:toclevels: 3
+:sectanchors:
+
+Design and rationale for the per-stream-session win/loss counter (see
+link:README.adoc[README.adoc] for usage). This is the "why" behind the build:
+the chosen architecture, the locked decisions, the data dictionary the overlay
+renders, and the roadmap. Slice 1 (the walking skeleton) implements the core of it.
+
+[[goal]]
+== Goal
+
+A live on-stream counter -- e.g. `W 4 - L 2 . +48` -- that tracks games *won and
+lost during the current streaming session* and resets each stream.
+
+.Constraints & preferences
+* Runs alongside OBS (or a fork such as Streamlabs Desktop).
+* "Session" = since stream start; a reset must be trivial (restart, later a hotkey).
+* Automation is welcome, but must degrade gracefully for game modes the data
+  source does not cover (custom lobbies, campaigns).
+
+[[solutions]]
+== Options considered
+
+Three families, from least to most automated -- not mutually exclusive; a hybrid
+(automatic for ranked, manual correction for lobbies) is viable.
+
+Manual (chatbot / overlay widget):: A human bumps the counter after each game
+  (chat command, hotkey, Stream Deck). Works for *every* mode because it never
+  inspects game data; the cost is one button press per game, and chat-bot counters
+  typically persist across sessions so they need an explicit per-stream reset.
+Existing AoE2 overlays -- *do not fit*:: The popular AoE2 DE overlays show
+  *current-match* ELO/rank of the players in the lobby, not a session W/L tally.
+  Recorded so the option is not re-investigated: none track session win/loss, so
+  there is no drop-in tool for this exact goal.
+Automated (poll the official match-history API):: Poll our own recent match
+  history, diff against a session baseline, count outcomes, serve the result. The
+  chosen approach -- see <<architecture>>.
+
+[[comparison]]
+=== Trade-offs at a glance
+
+[cols="1,2,2", options="header"]
+|===
+| | Automated (official API) | Manual (widget/hotkey)
+
+| Effort         | Build a small script | Install / drop-in
+| Reliable for   | Ranked automatch     | Every game mode
+| Custom lobbies | Unreliable           | Fine
+| Babysitting    | None once running    | One button press per game
+|===
+
+*Rule of thumb:* mostly ranked ladder -> the automated version; lots of custom
+lobbies or campaigns -> a manual widget is more accurate. A hybrid gets both.
+
+[[architecture]]
+== Architecture (chosen)
+
+Build a *custom* automated overlay, because no drop-in tool tracks session W/L for
+AoE2 and we are polling the official API anyway. A *single local source of truth*
+serves both the overlay and any future chat commands, so the two can never disagree.
+
+.Components (all run on the streamer's PC)
+* *Local service* (Python) -- polls the official API, holds session state
+  (baseline + running W/L + ELO delta), serves the current values over a small
+  *local HTTP endpoint*, and later listens to Twitch chat for commands.
+* *Overlay* -- a local HTML/CSS/JS page added to OBS as a *Browser source*; it
+  *pulls* the current values from the service's HTTP endpoint (a Browser source
+  cannot reliably `fetch` a `file://` path, so HTTP -- not a static file -- is used).
+* *OBS* -- renders the overlay; can also provide increment/reset *global hotkeys*.
+* *External calls only* -- the official match-history API (<<gl-worldsedgelink>>)
+  and, once chat is added, Twitch's chat servers. No rented server; nothing inbound
+  from the internet (the HTTP endpoint is localhost-only).
+
+[[arch-transport]]
+.Locked decisions
+Config format:: *env-style* -- a shell-sourceable `.env` (committed template
+  `dot.env.example`), chosen for easy editing by non-technical users. Not a JSON
+  interface, so no JSON Schema is needed for it (unlike `/state`).
+Overlay transport:: a *local HTTP endpoint* the Browser source reads.
+Update model:: *pull on both hops* -- the service polls the game API (the API
+  offers no push/webhooks), and the overlay short-polls the service (~1-2 s). Push
+  (WebSocket/SSE) is a deferred upgrade, unnecessary for a counter whose latency
+  floor is the API poll.
+
+.Data flow
+. On start, the service snapshots the currently-known matches -> the *session baseline*.
+. Every poll interval it *pulls* recent matches from the API, counts ranked results
+  not in the baseline, and updates session W/L, ELO delta, streak and win rate.
+. The overlay *pulls* the current values from the local HTTP endpoint every ~1-2 s
+  and renders them.
+
+[[arch-optional]]
+=== Optional, non-invasive add-on (principle)
+
+The feature MUST be fully optional and leave normal streaming untouched when off.
+
+* Implemented as a *Browser source + external process*, *never an OBS/Streamlabs
+  plugin* -- a separate process cannot crash or slow encoding, capture, or audio.
+* Off = don't launch the process and hide/remove one Browser source; streaming is
+  byte-for-byte unaffected.
+* The overlay *fails silent*: if the service or API is unavailable it shows the last
+  value or nothing -- never an error box on stream.
+
+[[arch-datashape]]
+== Match record shape (verified)
+
+From the official endpoint (<<gl-worldsedgelink>>), each match's
+`matchhistorymember[]` carries, per player: `profile_id`, `outcome`
+(*1 = win, 0 = loss*), `oldrating` / `newrating` (so *per-match ELO delta is
+available directly*, e.g. 1969 -> 1979), `wins` / `losses` / `streak` (cumulative
+ladder totals), `civilization_id`, `teamid`. Ranked games are marked
+`description == "AUTOMATCH"` at match level -- the ranked filter. Only
+`outcome == 1`/`0` are treated as win/loss; unexpected values are ignored.
+
+[[arch-dictionary]]
+== Data dictionary -- displayed stats
+
+Every value the overlay can show, its `/state` field, meaning, and source. All are
+derived from a single `getRecentMatchHistory` poll (<<gl-worldsedgelink>>) unless
+noted as computed. The `/state` payload is additionally specified by
+link:schema/state.schema.json[schema/state.schema.json]; this table is the
+human-facing provenance record. Abbreviations are the overlay labels.
+
+[cols="1,1,2,3", options="header"]
+|===
+| Abbrev | `/state` field | Meaning | Source
+
+| W | `wins` | Ranked wins this session | Count of session `AUTOMATCH` matches where our `matchhistorymember.outcome == 1`
+| L | `losses` | Ranked losses this session | Same, `outcome == 0`
+| (signed) | `eloDelta` | Net rating change this session (may be negative) | Sum of `newrating - oldrating` over session ranked matches
+| WR | `winRate` | Session win rate, whole percent (null if no games yet) | Computed: `wins / (wins + losses) * 100`
+| STRK | `streak` | Current session streak -- positive = consecutive wins, negative = losses, 0 = none | Trailing run of identical `outcome` among session matches, ordered by `completiontime`
+| MMR | `currentRating` | Rating after the most recent ranked match (null if unknown) | `matchhistorymember.newrating` of the latest `AUTOMATCH` match in the poll
+|===
+
+.Nuances
+* *Session-scoped:* W, L, ELO delta, WR and STRK count only games since the session
+  baseline. `currentRating` is *not* session-scoped -- it is read from the latest
+  ranked match regardless of baseline, so an MMR can show before the first game of a
+  session.
+* *Ladder mixing:* `currentRating` reflects whichever ladder was played most recently
+  (1v1 vs team), so it can hop between ladders across sessions. A future slice may
+  pin it to a chosen leaderboard.
+
+[[roadmap]]
+== Roadmap
+
+Beyond slice 1. These fit the existing design without rework -- the local service
+is already the single HTTP source of truth.
+
+[[arch-hotkeys]]
+Manual correction (hotkeys):: Increment/reset via OBS global hotkeys, AutoHotkey, or
+  a Stream Deck, for games the API misses. Gotchas (verified): global hotkeys *do not
+  fire in exclusive fullscreen* -- use *borderless windowed* (AoE2 DE supports it);
+  prefer Ctrl/Alt combos over bare F-keys (some games swallow them); a *Stream Deck*
+  sidesteps the fullscreen issue entirely.
+[[arch-chat]]
+Twitch chat commands:: The *local service reads Twitch chat directly* (IRC/EventSub)
+  rather than delegating to a cloud bot, so the count keeps one owner. Planned split:
+  viewer-readable `!record` / `!elo` (Everyone); `!win` / `!loss` / `!reset` / `!fix`
+  (broadcaster & mods only).
+Control UI:: A small local web page served by the same HTTP service, showing debug
+  info (last poll, API status, current baseline, raw last match) and exposing controls
+  (`POST /reset`, `POST /adjust`, poll interval). The service is shaped with these
+  endpoints in mind.
+Richer overlay:: Streak, win rate and current MMR/rank are already served; later:
+  opponent name/rating and civ picks (needs live-lobby detection -- less reliable).
+
+[[arch-stack]]
+=== Tech stack
+
+* *Language:* Python 3, *standard library only at runtime* (`http.server`, `urllib`)
+  -- zero runtime dependencies, so "install" = have Python.
+* *Overlay:* one self-contained HTML/CSS/vanilla-JS file, no build step.
+* *Tests:* pytest (dev-only dependency).
+* *Evolution:* swapping the stdlib server for *FastAPI* is the natural point to add
+  push (WebSocket/SSE) or async chat; the pure `core` module is unaffected.
+
+[[glossary]]
+== Glossary -- data sources
+
+[[gl-worldsedgelink]]World's Edge Link / Relic API:: The *official, current* AoE2
+  backend at `aoe-api.worldsedgelink.com` (mirror `aoe-api.reliclink.com`). The
+  community endpoint `/community/leaderboard/getRecentMatchHistory?title=age2&profile_ids=[<id>]`
+  returns recent matches including per-player win/loss `outcome`, no auth. The
+  recommended data source for automation. No published API terms; treat as
+  best-effort (availability not guaranteed, rate limits undocumented -- hence a
+  conservative 60 s poll default).
+aoe2.net:: *Deprecated / sunset.* Former community API; do not build on it.
+aoe2companion:: Companion app; its legacy match-history endpoint lags 1-2 hours --
+  too stale for live counting.
+AoE2 Insights:: Web stats/match-history site; good for manually finding a profile id
+  (see link:QUICKSTART.adoc[QUICKSTART.adoc]) or reviewing games, not a real-time API.
+Profile id:: A player's numeric AoE2 (Relic) identifier, distinct from the Steam id,
+  required by the match-history API.

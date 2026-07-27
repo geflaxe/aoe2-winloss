@@ -1,0 +1,127 @@
+= Authoring an overlay for aoe2-winloss
+
+How to build an alternative overlay HTML (for a human or an agent). The service
+can serve *any* overlay file you point it at -- this document is the contract it
+must satisfy plus the OBS/Streamlabs steps to display it.
+
+The bundled link:overlay.html[overlay.html] is a reference implementation; copy it
+as a starting point.
+
+== How the service serves an overlay
+
+* The service serves *one* overlay HTML at `GET /` (same origin) and the live data
+  at `GET /state`.
+* Which file is served is set by `OVERLAY_FILE` in `.env` (see <<selecting>>).
+* The file is read *per request*, so editing the served file's contents shows up on
+  the overlay's next fetch with no restart. (Switching to a *different* file via
+  `OVERLAY_FILE` does need a restart.)
+
+== Input contract -- the `/state` payload
+
+Your overlay fetches `state` (a *relative* URL -- same origin, so no CORS and no
+port to hard-code) and receives this JSON. Authoritative schema:
+link:../schema/state.schema.json[schema/state.schema.json]; per-field meaning and
+data source: the design doc's data dictionary
+(link:../DESIGN.adoc#arch-dictionary[DESIGN.adoc]).
+
+[cols="1,1,3", options="header"]
+|===
+| Field | Type | Meaning
+
+| `wins`           | integer            | Ranked wins this session
+| `losses`         | integer            | Ranked losses this session
+| `eloDelta`       | integer            | Net rating change this session (may be negative)
+| `winRate`        | integer or null    | Session win rate (whole %), null with no games yet
+| `streak`         | integer            | Session streak: >0 wins, <0 losses, 0 none
+| `currentRating`  | integer or null    | Rating after the most recent ranked match, or null
+| `session_started`| string (ISO-8601)  | When the session started
+| `last_poll`      | string or null     | Last poll time, null before the first poll
+| `api_ok`         | boolean            | Whether the most recent poll succeeded
+| `profile_id`     | integer            | Profile being tracked
+|===
+
+== Output contract -- rendering rules
+
+An overlay *MUST*:
+
+* *Poll* `state` on an interval (about 1-2 s) and re-render.
+* *Fail silent*: on any fetch/parse error, keep the last values or show nothing --
+  *never* render an error message. It is composited live onto a stream.
+* Use a *transparent background* (`background: transparent`) so it overlays the scene.
+* Be *self-contained*: inline all CSS/JS and avoid external resources, so it works
+  offline and can't be blocked.
+* Tolerate *null* fields (hide the affected element rather than printing "null").
+
+It *SHOULD* keep text legible over any scene (outline/stroke or shadow) and avoid
+layout that depends on the browser-source size (see <<obs>>).
+
+== Minimal skeleton
+
+[source,html]
+----
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>My AoE2 overlay</title>
+<style>
+  html,body{margin:0;padding:0;background:transparent;}
+  #c{font:800 48px "Segoe UI",Arial,sans-serif;color:#fff;
+     -webkit-text-stroke:2px #000;text-shadow:0 2px 6px rgba(0,0,0,.85);
+     padding:10px 16px;display:inline-block;white-space:nowrap;visibility:hidden;}
+</style></head>
+<body>
+  <div id="c">W <b id="w">0</b> &ndash; L <b id="l">0</b></div>
+  <script>
+    var box=document.getElementById('c'),w=document.getElementById('w'),l=document.getElementById('l');
+    function tick(){
+      fetch('state',{cache:'no-store'})
+        .then(function(r){if(!r.ok)throw 0;return r.json();})
+        .then(function(s){w.textContent=s.wins;l.textContent=s.losses;box.style.visibility='visible';})
+        .catch(function(){/* fail-silent: keep last values */});
+    }
+    tick(); setInterval(tick,1500);
+  </script>
+</body>
+</html>
+----
+
+[[selecting]]
+== Selecting your overlay
+
+. Put your `.html` in this `overlay/` folder (e.g. `overlay/minimal.html`).
+. In `.env`, set the filename (looked up in `overlay/`; an absolute path is used as-is):
++
+----
+OVERLAY_FILE=minimal.html
+----
+. Restart the tool. The startup log prints which overlay is being served.
+
+[[obs]]
+== OBS / Streamlabs integration
+
+. Add a *Browser* source.
+. *URL:* `http://127.0.0.1:<PORT>/` (the `PORT` from your `.env`, default 8777).
+. *Size:* set *Width* and *Height* to fit your overlay's design.
+
+[IMPORTANT]
+====
+The Browser source has a *fixed canvas*. Content larger than the Width/Height is
+*clipped*; content smaller leaves *transparent* space (harmless). So size the source
+to your overlay:
+
+* If your overlay renders at a known size, set Width/Height to match.
+* If it's a single line of text like the skeleton, a wide-but-short box works
+  (e.g. 700 x 120); increase Width if longer text gets cut off.
+* After changing your HTML's dimensions, update the Browser source size to match.
+====
+
+Other handy Browser-source options: enable *"Refresh browser when scene becomes
+active"* so it reloads cleanly; leave *Custom CSS* empty (the page is already
+transparent). Resize/scale the source in the scene as usual to position it.
+
+== Notes for agents
+
+* The contract above is stable; the field list mirrors
+  link:../schema/state.schema.json[schema/state.schema.json] -- validate any example
+  `/state` you construct against it with `check-jsonschema`.
+* New fields are added to `/state` additively; unknown fields should be ignored by
+  an overlay, so forward-compatibility is by omission.

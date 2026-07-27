@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+# aoe2-winloss - local session win/loss counter overlay for AoE2 Twitch streams
+# Conforms to spec-cli-tools v3.0.0
+# Error-handling stance: continue-on-error (long-running poller; a failed poll must not crash it).
+# Working directory: cwd-independent (all resources resolved relative to this file).
+"""Extensionless entry command. Runnable directly (./aoe2-winloss) or via python."""
+
+import sys
+from pathlib import Path
+
+# Make the sibling package importable when run as a bare script from any cwd.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from aoe2winloss.cli import main  # noqa: E402  (path set above first)
+
+if __name__ == "__main__":
+    raise SystemExit(main())

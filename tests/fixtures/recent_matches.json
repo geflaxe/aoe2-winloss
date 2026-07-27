@@ -1,0 +1,229 @@
+{
+  "result": {
+    "code": 0,
+    "message": "SUCCESS"
+  },
+  "matchHistoryStats": [
+    {
+      "id": 494331917,
+      "description": "The League",
+      "matchtype_id": 0,
+      "mapname": "my map",
+      "completiontime": 1784825799,
+      "matchhistorymember": [
+        {
+          "profile_id": 506898,
+          "civilization_id": 50,
+          "teamid": 1,
+          "wins": 2772,
+          "losses": 2087,
+          "streak": 1,
+          "outcome": 1,
+          "oldrating": 1598,
+          "newrating": 1608
+        },
+        {
+          "profile_id": 2388792,
+          "civilization_id": 17,
+          "teamid": 2,
+          "wins": 75,
+          "losses": 68,
+          "streak": -1,
+          "outcome": 0,
+          "oldrating": 1477,
+          "newrating": 1467
+        },
+        {
+          "profile_id": 280742,
+          "civilization_id": 59,
+          "teamid": 2,
+          "wins": 835,
+          "losses": 672,
+          "streak": -1,
+          "outcome": 0,
+          "oldrating": 1406,
+          "newrating": 1398
+        },
+        {
+          "profile_id": 228725,
+          "civilization_id": 27,
+          "teamid": 2,
+          "wins": 61,
+          "losses": 47,
+          "streak": -1,
+          "outcome": 0,
+          "oldrating": 1524,
+          "newrating": 1512
+        },
+        {
+          "profile_id": 582058,
+          "civilization_id": 20,
+          "teamid": 1,
+          "wins": 2195,
+          "losses": 1812,
+          "streak": 1,
+          "outcome": 1,
+          "oldrating": 1593,
+          "newrating": 1604
+        },
+        {
+          "profile_id": 199325,
+          "civilization_id": 24,
+          "teamid": 1,
+          "wins": 4188,
+          "losses": 2409,
+          "streak": 1,
+          "outcome": 1,
+          "oldrating": 1635,
+          "newrating": 1644
+        }
+      ]
+    },
+    {
+      "id": 329144498,
+      "description": "AUTOMATCH",
+      "matchtype_id": 122,
+      "mapname": "River_Divide.rms",
+      "completiontime": 1722130617,
+      "matchhistorymember": [
+        {
+          "profile_id": 197964,
+          "civilization_id": 39,
+          "teamid": 0,
+          "wins": 192,
+          "losses": 103,
+          "streak": 2,
+          "outcome": 1,
+          "oldrating": 1992,
+          "newrating": 2013
+        },
+        {
+          "profile_id": 199325,
+          "civilization_id": 36,
+          "teamid": 1,
+          "wins": 217,
+          "losses": 56,
+          "streak": -1,
+          "outcome": 0,
+          "oldrating": 2112,
+          "newrating": 2091
+        }
+      ]
+    },
+    {
+      "id": 329048965,
+      "description": "AUTOMATCH",
+      "matchtype_id": 122,
+      "mapname": "Karsts.rms",
+      "completiontime": 1722098771,
+      "matchhistorymember": [
+        {
+          "profile_id": 199325,
+          "civilization_id": 36,
+          "teamid": 1,
+          "wins": 215,
+          "losses": 55,
+          "streak": 4,
+          "outcome": 1,
+          "oldrating": 2075,
+          "newrating": 2089
+        },
+        {
+          "profile_id": 2783660,
+          "civilization_id": 36,
+          "teamid": 0,
+          "wins": 137,
+          "losses": 68,
+          "streak": -1,
+          "outcome": 0,
+          "oldrating": 2021,
+          "newrating": 2007
+        }
+      ]
+    },
+    {
+      "id": 309483878,
+      "description": "AUTOMATCH",
+      "matchtype_id": 26,
+      "mapname": "Kawasan.rms",
+      "completiontime": 1714418840,
+      "matchhistorymember": [
+        {
+          "profile_id": 199325,
+          "civilization_id": 16,
+          "teamid": 1,
+          "wins": 208,
+          "losses": 75,
+          "streak": 5,
+          "outcome": 1,
+          "oldrating": 1969,
+          "newrating": 1979
+        },
+        {
+          "profile_id": 409748,
+          "civilization_id": 19,
+          "teamid": 0,
+          "wins": 254,
+          "losses": 135,
+          "streak": -2,
+          "outcome": 0,
+          "oldrating": 1824,
+          "newrating": 1814
+        }
+      ]
+    },
+    {
+      "id": 109257017,
+      "description": "AUTOMATCH",
+      "matchtype_id": 27,
+      "mapname": "Meadow.rms",
+      "completiontime": 1628290175,
+      "matchhistorymember": [
+        {
+          "profile_id": 199325,
+          "civilization_id": 2,
+          "teamid": 0,
+          "wins": 41,
+          "losses": 6,
+          "streak": -1,
+          "outcome": 0,
+          "oldrating": 1422,
+          "newrating": 1407
+        },
+        {
+          "profile_id": 4796235,
+          "civilization_id": 33,
+          "teamid": 0,
+          "wins": 50,
+          "losses": 10,
+          "streak": -1,
+          "outcome": 0,
+          "oldrating": 1458,
+          "newrating": 1443
+        },
+        {
+          "profile_id": 1510463,
+          "civilization_id": 12,
+          "teamid": 1,
+          "wins": 32,
+          "losses": 12,
+          "streak": 3,
+          "outcome": 1,
+          "oldrating": 1358,
+          "newrating": 1373
+        },
+        {
+          "profile_id": 879956,
+          "civilization_id": 18,
+          "teamid": 1,
+          "wins": 39,
+          "losses": 10,
+          "streak": 3,
+          "outcome": 1,
+          "oldrating": 1532,
+          "newrating": 1547
+        }
+      ]
+    }
+  ]
+}

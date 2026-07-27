@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aoe2-winloss.invalid/state.schema.json",
+  "title": "aoe2-winloss /state payload",
+  "description": "Live session counter state served at GET /state and consumed by the overlay.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["wins", "losses", "eloDelta", "winRate", "streak", "currentRating", "session_started", "last_poll", "api_ok", "profile_id"],
+  "properties": {
+    "wins": { "type": "integer", "minimum": 0, "description": "Ranked wins counted this session." },
+    "losses": { "type": "integer", "minimum": 0, "description": "Ranked losses counted this session." },
+    "eloDelta": { "type": "integer", "description": "Net rating change this session (may be negative)." },
+    "winRate": { "type": ["integer", "null"], "minimum": 0, "maximum": 100, "description": "Session win rate as a whole percent, or null when no games counted yet." },
+    "streak": { "type": "integer", "description": "Current session streak: positive = consecutive wins, negative = consecutive losses, 0 = none." },
+    "currentRating": { "type": ["integer", "null"], "description": "Rating after the most recent ranked match, or null if unknown." },
+    "session_started": { "type": "string", "format": "date-time", "description": "Session/service start time (UTC ISO-8601)." },
+    "last_poll": { "type": ["string", "null"], "format": "date-time", "description": "Time of the last poll attempt, or null before the first poll." },
+    "api_ok": { "type": "boolean", "description": "Whether the most recent poll succeeded." },
+    "profile_id": { "type": "integer", "description": "AoE2 (Relic) profile id being tracked." }
+  }
+}

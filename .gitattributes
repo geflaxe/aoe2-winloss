@@ -1,0 +1,3 @@
+# Cross-platform line endings for the launcher scripts.
+*.sh text eol=lf
+*.bat text eol=crlf

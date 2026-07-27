@@ -1,0 +1,79 @@
+= aoe2-winloss -- Quick Start (for streamers)
+
+Get the win/loss counter onto your stream. Technical overview and design:
+link:README.adoc[README.adoc].
+
+== Windows: download and run (recommended -- no install)
+
+. Download the latest `aoe2-winloss-win-vX.Y.Z.zip` from the project's *Releases* page.
+. Unzip it anywhere (your Desktop is fine). Everything, *including Python*, is inside
+  -- there is nothing to install.
+. Double-click *`Start AoE2 Counter.bat`*. A console window opens and stays open while
+  it runs (close it or press Ctrl+C to stop). On the first run it creates a `.env`
+  config file.
+. Set your *Relic profile id* in that `.env` (see <<profile-id>>), save, and start the
+  launcher again.
+. Put it on stream (see <<obs>>).
+
+== Run from source (Linux / macOS, or advanced)
+
+Requires *Python 3.8+* (check with `python3 --version`; get it from
+link:https://www.python.org/downloads/[python.org] if missing). In the project folder:
+
+[source]
+----
+cp dot.env.example .env      # Windows: copy dot.env.example .env
+# edit .env and set AOE2_PROFILE_ID (see below)
+./run.sh                     # Linux/macOS   (Windows: run.bat)
+----
+
+[[profile-id]]
+== Find your Relic profile id
+
+The counter needs your *Relic profile id*.
+
+. Open link:https://www.aoe2insights.com/[aoe2insights.com] and search your in-game name.
+. On your profile page, find the *Relic ID* (shown on the page) and copy it into `.env`
+  as `AOE2_PROFILE_ID=<your id>`.
+
+[IMPORTANT]
+====
+Copy the *Relic ID shown on the profile page* -- *not* the number in the web address.
+The number in the URL (`/user/<number>/`) is aoe2insights' own internal id and will
+*not* work.
+====
+
+Leave the other `.env` settings at their defaults.
+
+[[obs]]
+== Add it to OBS / Streamlabs
+
+. Add a *Browser* source.
+. Set the URL to `http://127.0.0.1:8777/` and the size to fit the counter (about
+  700 x 120 for the default overlay; the pixel-themed one is wider).
+. Drag it where you want it on your layout.
+
+Done -- it shows your *ranked* wins/losses for the current session and resets when you
+restart the tool. Want a different look? See link:overlay/AUTHORING.adoc[overlay/AUTHORING.adoc].
+
+== Updating
+
+Download the newer `...zip` from Releases and unzip it *over* your existing folder (or
+into a fresh folder, then copy your `.env` across). Your settings and any custom
+overlays are kept, and new config options are added automatically on the next run. The
+tool also checks on startup and prints a one-line note when a new version is out --
+disable that with `CHECK_UPDATES=false` in `.env`.
+
+== Good to know
+
+* Only *ranked (automatch)* games are counted -- custom and unranked lobby games are not.
+* New games appear a short time after they finish (the tool checks about once a minute).
+* If the tool isn't running or the game servers are unreachable, the overlay simply
+  shows nothing -- it never puts an error on your stream.
+
+== If something's off
+
+Counter stuck at `W 0 - L 0`:: You haven't finished a ranked game since starting, or the
+  Relic id is wrong -- re-check <<profile-id>> (the id on the page, not the URL).
+Nothing appears in OBS:: Make sure the tool window is still running and the Browser source
+  URL matches the port in `.env` (default 8777).

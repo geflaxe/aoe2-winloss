@@ -1,0 +1,10 @@
+# Live config (copy dot.env.example -> .env and edit)
+.env
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Build artifacts (Windows bundle)
+build/

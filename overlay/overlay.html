@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AoE2 Session W/L</title>
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; }
+  #counter {
+    font-family: "Segoe UI", Arial, sans-serif;
+    font-weight: 800;
+    line-height: 1;
+    color: #fff;
+    -webkit-text-stroke: 2px #000;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+    padding: 12px 20px;
+    display: inline-flex;
+    align-items: center;
+    gap: 20px;                 /* space between groups and dividers */
+    white-space: nowrap;
+    font-size: 60px;
+  }
+  #counter .group { display: inline-flex; align-items: center; gap: 14px; }  /* items within a group */
+  #counter .item { display: inline-flex; align-items: center; gap: 8px; }
+  #counter .sec { font-size: 40px; }        /* secondary stats a touch smaller */
+  #counter .label { opacity: 0.65; font-weight: 600; font-size: 0.66em; }
+  /* Divider between groups (two-level separation). */
+  #counter .divider { width: 3px; height: 46px; background: rgba(255, 255, 255, 0.5); box-shadow: 0 0 3px rgba(0, 0, 0, 0.7); }
+  #counter .mmr-delta { font-size: 0.9em; }
+  #counter .w, #counter .pos { color: #7CFC7C; }
+  #counter .l, #counter .neg { color: #FF7C7C; }
+  #counter .mmr { color: #E6E6E6; }
+</style>
+</head>
+<body>
+  <!-- Hidden until the first successful fetch, so nothing flashes on load. -->
+  <div id="counter" style="visibility:hidden">
+    <!-- Group: session record (counts, win rate, streak) -->
+    <span class="group">
+      <span class="item"><span class="label">W</span><span class="w" id="wins">0</span></span>
+      <span class="item"><span class="label">L</span><span class="l" id="losses">0</span></span>
+      <span class="item sec" id="grp-wr"><span class="label">WR</span><span class="wr" id="wr"></span></span>
+      <span class="item sec" id="grp-streak"><span class="label">STRK</span><span class="streak" id="streak"></span></span>
+    </span>
+    <span class="divider" id="div-mmr"></span>
+    <!-- Group: current standing (rating + session change in parens) -->
+    <span class="group" id="grp-mmr">
+      <span class="item sec"><span class="label">MMR</span><span class="mmr" id="mmr"></span><span class="mmr-delta" id="mmr-delta"></span></span>
+    </span>
+  </div>
+  <!-- NOTE: this fetch/render script is intentionally duplicated verbatim in
+       overlay/retro.html. Each overlay must be self-contained (see AUTHORING.adoc),
+       so the logic is copied rather than shared; keep the two copies in sync when
+       changing rendering behaviour. -->
+  <script>
+    (function () {
+      var box = document.getElementById("counter");
+      var el = function (id) { return document.getElementById(id); };
+      var winsEl = el("wins"), lossesEl = el("losses"),
+          wrEl = el("wr"), streakEl = el("streak"),
+          mmrEl = el("mmr"), mmrDeltaEl = el("mmr-delta");
+      var grpWr = el("grp-wr"), grpStreak = el("grp-streak"),
+          grpMmr = el("grp-mmr"), divMmr = el("div-mmr");
+
+      function show(node, visible) { node.style.display = visible ? "" : "none"; }
+
+      function render(s) {
+        winsEl.textContent = s.wins;
+        lossesEl.textContent = s.losses;
+
+        if (typeof s.winRate === "number") {
+          wrEl.textContent = s.winRate + "%";
+          wrEl.className = "wr " + (s.winRate >= 50 ? "pos" : "neg");
+          show(grpWr, true);
+        } else { show(grpWr, false); }
+
+        if (typeof s.streak === "number" && s.streak !== 0) {
+          var win = s.streak > 0;
+          streakEl.textContent = (win ? "W" : "L") + Math.abs(s.streak);
+          streakEl.className = "streak " + (win ? "pos" : "neg");
+          show(grpStreak, true);
+        } else { show(grpStreak, false); }
+
+        if (typeof s.currentRating === "number") {
+          mmrEl.textContent = s.currentRating;
+          if (typeof s.eloDelta === "number" && s.eloDelta !== 0) {
+            mmrDeltaEl.textContent = "(" + (s.eloDelta > 0 ? "+" : "") + s.eloDelta + ")";
+            mmrDeltaEl.className = "mmr-delta " + (s.eloDelta > 0 ? "pos" : "neg");
+            show(mmrDeltaEl, true);
+          } else { show(mmrDeltaEl, false); }
+          show(grpMmr, true); show(divMmr, true);
+        } else { show(grpMmr, false); show(divMmr, false); }
+
+        box.style.visibility = "visible";
+      }
+
+      function tick() {
+        // Relative URL: same origin as this page (the service serves both).
+        fetch("state", { cache: "no-store" })
+          .then(function (r) { if (!r.ok) { throw new Error("bad status"); } return r.json(); })
+          .then(render)
+          .catch(function () { /* fail-silent: keep last value, never show an error on stream */ });
+      }
+
+      tick();
+      setInterval(tick, 1500);
+    })();
+  </script>
+</body>
+</html>

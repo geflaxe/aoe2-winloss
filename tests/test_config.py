@@ -1,0 +1,67 @@
+import pytest
+
+from aoe2winloss import config
+
+
+def test_config_reads_values_from_the_env_mapping():
+    # The template is the single source; building from it yields its values.
+    defaults = config.load_defaults()
+    assert defaults["POLL_INTERVAL_SECONDS"] == "60"
+    cfg = config.build_config(defaults)
+    assert cfg.poll_interval == 60
+    assert cfg.port == int(defaults["PORT"])
+    assert cfg.session_baseline == defaults["SESSION_BASELINE"]
+    assert cfg.overlay_file == defaults["OVERLAY_FILE"]
+
+
+def test_missing_key_raises():
+    incomplete = dict(config.load_defaults())
+    del incomplete["PORT"]
+    with pytest.raises(KeyError):
+        config.build_config(incomplete)
+
+
+def test_check_updates_boolean_parsing():
+    base = config.load_defaults()
+    assert config.build_config({**base, "CHECK_UPDATES": "true"}).check_updates is True
+    # An explicit false must map to False, not the default (AGENTS boolean rule).
+    assert config.build_config({**base, "CHECK_UPDATES": "false"}).check_updates is False
+    assert config.build_config({**base, "CHECK_UPDATES": "0"}).check_updates is False
+
+
+def test_parse_env_handles_export_and_inline_comments():
+    text = "\n".join([
+        "# a full-line comment",
+        "export AOE2_PROFILE_ID=123   # inline comment stripped",
+        "PORT = 8777",
+        'BIND_HOST = "127.0.0.1"  # quoted, trailing text ignored',
+        "OVERLAY_FILE=a#b.html",  # literal '#' with no leading space is kept
+    ])
+    env = config.parse_env_text(text)
+    assert env["AOE2_PROFILE_ID"] == "123"      # export prefix + inline comment
+    assert env["PORT"] == "8777"
+    assert env["BIND_HOST"] == "127.0.0.1"      # quotes stripped, comment ignored
+    assert env["OVERLAY_FILE"] == "a#b.html"    # '#' not preceded by space is literal
+
+
+def test_sync_env_file_creates_then_is_stable(tmp_path):
+    target = tmp_path / ".env"
+    created, added = config.sync_env_file(target)
+    assert created is True and added == []
+    assert "AOE2_PROFILE_ID" in target.read_text(encoding="utf-8")
+    # A now-complete file: nothing created, nothing added.
+    created, added = config.sync_env_file(target)
+    assert created is False and added == []
+
+
+def test_sync_env_file_appends_missing_keys(tmp_path):
+    target = tmp_path / ".env"
+    # A pre-existing file missing keys the template has.
+    target.write_text("AOE2_PROFILE_ID=123\n", encoding="utf-8")
+    created, added = config.sync_env_file(target)
+    assert created is False
+    assert "OVERLAY_FILE" in added
+    env = config.load_env_file(target)
+    # Appended key takes the template default; the existing value is preserved.
+    assert env["OVERLAY_FILE"] == config.load_defaults()["OVERLAY_FILE"]
+    assert env["AOE2_PROFILE_ID"] == "123"
