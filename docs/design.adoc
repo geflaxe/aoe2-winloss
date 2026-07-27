@@ -6,7 +6,8 @@
 Design and rationale for the per-stream-session win/loss counter (see
 link:../README.adoc[README.adoc] for streamer usage). This is the "why" behind the build:
 the chosen architecture, the locked decisions, the data dictionary the overlay
-renders, the roadmap, and how to run and configure it by hand (<<running>>).
+renders, and how to run and configure it by hand (<<running>>). Planned work lives
+in the task tracker (link:TODO.adoc[TODO.adoc]).
 
 This is the *technical hub*. It also links the two other technical docs: the
 dependency catalogue (link:dependencies.adoc[dependencies.adoc]) and the
@@ -160,26 +161,12 @@ human-facing provenance record. Abbreviations are the overlay labels.
 [[roadmap]]
 == Roadmap
 
-Beyond slice 1. These fit the existing design without rework -- the local service
-is already the single HTTP source of truth.
-
-[[arch-hotkeys]]
-Manual correction (hotkeys):: Increment/reset via OBS global hotkeys, AutoHotkey, or
-  a Stream Deck, for games the API misses. Gotchas (verified): global hotkeys *do not
-  fire in exclusive fullscreen* -- use *borderless windowed* (AoE2 DE supports it);
-  prefer Ctrl/Alt combos over bare F-keys (some games swallow them); a *Stream Deck*
-  sidesteps the fullscreen issue entirely.
-[[arch-chat]]
-Twitch chat commands:: The *local service reads Twitch chat directly* (IRC/EventSub)
-  rather than delegating to a cloud bot, so the count keeps one owner. Planned split:
-  viewer-readable `!record` / `!elo` (Everyone); `!win` / `!loss` / `!reset` / `!fix`
-  (broadcaster & mods only).
-Control UI:: *Partly implemented* (see <<config-ui>>): a first-run setup page and a
-  raw config editor, served by the same HTTP service and applied live. Still to come:
-  debug info (last poll, API status, current baseline, raw last match) and runtime
-  controls (`POST /reset`, `POST /adjust`, poll interval).
-Richer overlay:: Streak, win rate and current MMR/rank are already served; later:
-  opponent name/rating and civ picks (needs live-lobby detection -- less reliable).
+Planned work beyond slice 1 lives in the task tracker: link:TODO.adoc[TODO.adoc]. It
+fits the existing design without rework -- the local service is already the single
+HTTP source of truth. Highlights: a friendly browser control panel (form config,
+overlay preview, status/debug, `POST /reset` + `POST /adjust`), manual correction via
+hotkeys, direct Twitch chat commands, a richer overlay (opponent/civ), and pinning
+`currentRating` to a chosen ladder.
 
 [[config-ui]]
 === Browser configuration (implemented)
