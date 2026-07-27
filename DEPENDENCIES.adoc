@@ -60,7 +60,7 @@ Not shipped or required to run the tool; used only to run the test suite.
 `aoe-api.worldsedgelink.com` (mirror `aoe-api.reliclink.com`)
 | Live HTTP data source (runtime)
 | Game & data (C) Microsoft / World's Edge
-| Endpoint `/community/leaderboard/getRecentMatchHistory`. No auth. *No published API terms or license*; a community-used, unofficial endpoint -- treat as best-effort, availability not guaranteed, rate limits undocumented (hence a conservative 60 s poll default). See the design doc's glossary entry link:DESIGN.adoc#gl-worldsedgelink[gl-worldsedgelink].
+| Endpoints `/community/leaderboard/getRecentMatchHistory` (the poll) and `/community/leaderboard/getPersonalStat` (player alias, for the setup page's name confirmation). No auth. *No published API terms or license*; community-used, unofficial endpoints -- treat as best-effort, availability not guaranteed, rate limits undocumented (hence a conservative 60 s poll default). See the design doc's glossary entry link:DESIGN.adoc#gl-worldsedgelink[gl-worldsedgelink].
 
 | `tests/fixtures/recent_matches.json`
 | Recorded test data (offline)

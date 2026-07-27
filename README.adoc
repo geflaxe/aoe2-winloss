@@ -58,14 +58,20 @@ is specified by `schema/state.schema.json`. You can swap in your own overlay des
 
 == Configure
 
-. Copy the template to the live config:
-+
+Easiest: just <<run,run it>>. On first start (no `settings.env` yet) it opens a
+*setup page* in your browser where you paste your profile id and confirm it's your
+account by name; it writes `settings.env` for you. You can also edit the raw config
+anytime in the browser at `http://127.0.0.1:8777/config`.
+
+Prefer files? Copy the template and edit it by hand instead:
+
 [source]
 ----
 cp settings.example.env settings.env       # Windows: copy settings.example.env settings.env
 ----
-. Edit `settings.env` and set `AOE2_PROFILE_ID` to your own id (see <<profile-id>>). The
-  template ships it blank; a blank id means "not configured yet".
+
+Then set `AOE2_PROFILE_ID` (see <<profile-id>>). The template ships it blank -- a
+blank id means "not configured yet" and triggers the setup page.
 
 .Config keys
 AOE2_PROFILE_ID:: your AoE2 (Relic) profile id
@@ -85,9 +91,11 @@ run.bat             # Windows       (or: python aoe2-winloss)
 ----
 
 Then open `http://127.0.0.1:8777/` to preview. In OBS/Streamlabs add a *Browser
-source* with that same URL (size about 600x140).
+source* with that same URL (size about 600x140). Config edits made in the browser
+(setup page, or `/config`) apply live -- only `PORT`/`BIND_HOST` need a restart.
 
-Flags: `--version`, `-h`/`--help`, `-q`/`--quiet`, `--env <path>`.
+Flags: `--version`, `-h`/`--help`, `-q`/`--quiet`, `--no-browser` (don't auto-open
+the setup page), `--env <path>`.
 
 == Distribution & updates
 
@@ -115,6 +123,10 @@ WARNING: Use the Relic ID *shown on the page* -- *not* the number in the URL
 (`/user/<number>/`). That URL number is aoe2insights' own internal id (a different
 namespace) and will not work with the API. The Relic id is also not your Steam id.
 
+TIP: The setup page looks the id up and shows the *player name* it belongs to, so
+you can confirm you pasted the right one before saving. The setup and config pages
+are served on localhost only and refuse non-local requests.
+
 == Test
 
 [source]
@@ -123,11 +135,13 @@ pytest -q
 ----
 
 Unit tests cover the pure counting logic (`aoe2winloss/core.py`) against a recorded
-fixture; a schema test validates the `/state` payload against
-`schema/state.schema.json` with `check-jsonschema`.
+fixture, the config plumbing and live reload, the API client (offline), and the HTTP
+endpoints incl. the setup/config write guards; a schema test validates the `/state`
+payload against `schema/state.schema.json` with `check-jsonschema`.
 
 == Scope (slice 1)
 
-Counts *ranked automatch* games only; reset = restart the tool. Not yet included
-(see the design doc): hotkeys / manual correction, Twitch chat commands, a control
-UI, and richer stats (streak, win rate, MMR, opponent/civ).
+Counts *ranked automatch* games only; reset = restart the tool. Browser-based
+setup and config editing are included (streak, win rate and MMR already show in the
+overlay). Not yet included (see the design doc): hotkeys / manual correction, Twitch
+chat commands, runtime control endpoints (reset / adjust), and opponent/civ stats.
