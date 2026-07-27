@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>aoe2-winloss &mdash; setup</title>
+<!-- Self-contained app page (no external requests). Distinct from the stream
+     overlays in overlay/: this is the control UI, not a transparent graphic. -->
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 2rem 1rem;
+    font: 16px/1.5 system-ui, "Segoe UI", Arial, sans-serif;
+    background: #f4f5f7; color: #1c2024;
+    display: flex; justify-content: center;
+  }
+  main { width: 100%; max-width: 34rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  p.lede { margin: 0 0 1.5rem; color: #5b636b; }
+  .card {
+    background: #fff; border: 1px solid #dfe3e6; border-radius: 12px;
+    padding: 1.25rem 1.25rem 1.5rem; box-shadow: 0 1px 2px rgba(0,0,0,.05);
+  }
+  label { display: block; font-weight: 600; margin-bottom: .35rem; }
+  .row { display: flex; gap: .5rem; }
+  input[type=text] {
+    flex: 1; padding: .6rem .7rem; font-size: 1rem;
+    border: 1px solid #c4c9ce; border-radius: 8px; background: #fff; color: inherit;
+  }
+  button {
+    padding: .6rem 1rem; font-size: 1rem; font-weight: 600; cursor: pointer;
+    border: 0; border-radius: 8px; background: #2f6feb; color: #fff;
+  }
+  button.secondary { background: #e6e8eb; color: #1c2024; }
+  button:disabled { opacity: .55; cursor: default; }
+  .hint { font-size: .875rem; color: #5b636b; margin: .5rem 0 0; }
+  a { color: #2f6feb; }
+  #result { margin-top: 1.25rem; }
+  .confirm { border: 1px solid #b7d0ff; background: #eff5ff; border-radius: 10px; padding: 1rem; }
+  .alias { font-size: 1.25rem; font-weight: 700; }
+  .error { color: #b42318; }
+  .ok { color: #067647; }
+  .muted { color: #5b636b; font-size: .875rem; }
+  footer { margin-top: 1.5rem; font-size: .875rem; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #16191d; color: #e6e8eb; }
+    p.lede, .hint, .muted { color: #9aa2ab; }
+    .card { background: #1e2227; border-color: #2c323a; box-shadow: none; }
+    input[type=text] { background: #12151a; border-color: #3a424c; }
+    button.secondary { background: #2c323a; color: #e6e8eb; }
+    .confirm { background: #16233b; border-color: #274574; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Set up your counter</h1>
+  <p class="lede">Enter your AoE2 (Relic) profile id and confirm it's your account.
+    Nothing leaves your PC except the lookup to the official AoE2 API.</p>
+
+  <div class="card">
+    <label for="pid">AoE2 profile id</label>
+    <div class="row">
+      <input id="pid" type="text" inputmode="numeric" autocomplete="off"
+             placeholder="e.g. 199325" aria-describedby="hint">
+      <button id="lookup" type="button">Look up</button>
+    </div>
+    <p class="hint" id="hint">
+      Find it on <a href="https://www.aoe2insights.com/" target="_blank" rel="noopener">aoe2insights.com</a>:
+      search your in-game name, open your profile, and copy the <strong>Relic ID shown on the page</strong>
+      (not the number in the URL).
+    </p>
+
+    <div id="result" role="status" aria-live="polite"></div>
+  </div>
+
+  <footer>
+    Prefer editing the raw file? <a href="config">Open the advanced config editor</a>.
+  </footer>
+</main>
+
+<script>
+  (function () {
+    var pid = document.getElementById("pid");
+    var lookupBtn = document.getElementById("lookup");
+    var result = document.getElementById("result");
+
+    function esc(s) { return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[c]; }); }
+
+    function digits() { return (pid.value || "").trim(); }
+
+    function post(url, payload) {
+      return fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); });
+    }
+
+    function save(id) {
+      result.innerHTML = "<p class='muted'>Saving&hellip;</p>";
+      post("api/setup", { profile_id: id }).then(function (res) {
+        if (!res.ok) { result.innerHTML = "<p class='error'>" + esc(res.body.error || "save failed") + "</p>"; return; }
+        var restart = (res.body.restart_keys || []);
+        result.innerHTML =
+          "<p class='ok'>Saved! The counter is now tracking profile " + esc(res.body.profile_id) + "." +
+          (restart.length ? " (Restart to apply: " + esc(restart.join(", ")) + ".)" : "") + "</p>" +
+          "<p><a href='/'>Open the overlay preview</a> &mdash; then add it as a Browser source in OBS.</p>";
+      }).catch(function () { result.innerHTML = "<p class='error'>Could not reach the service.</p>"; });
+    }
+
+    function lookup() {
+      var id = digits();
+      if (!/^[0-9]+$/.test(id)) { result.innerHTML = "<p class='error'>Enter a numeric profile id.</p>"; return; }
+      lookupBtn.disabled = true;
+      result.innerHTML = "<p class='muted'>Looking up&hellip;</p>";
+      post("api/lookup", { profile_id: id }).then(function (res) {
+        lookupBtn.disabled = false;
+        if (res.ok) {
+          result.innerHTML =
+            "<div class='confirm'><p>Is this you?</p>" +
+            "<p class='alias'>" + esc(res.body.alias) + "</p>" +
+            "<div class='row'><button id='confirm' type='button'>Yes, save it</button>" +
+            "<button id='retry' class='secondary' type='button'>No, change id</button></div></div>";
+          document.getElementById("confirm").onclick = function () { save(id); };
+          document.getElementById("retry").onclick = function () { result.innerHTML = ""; pid.focus(); };
+        } else {
+          // Fallback: could not verify -- let the user save anyway.
+          result.innerHTML =
+            "<p class='error'>" + esc(res.body.error || "lookup failed") + "</p>" +
+            "<div class='row'><button id='anyway' type='button'>Save anyway</button>" +
+            "<button id='retry2' class='secondary' type='button'>Change id</button></div>";
+          document.getElementById("anyway").onclick = function () { save(id); };
+          document.getElementById("retry2").onclick = function () { result.innerHTML = ""; pid.focus(); };
+        }
+      }).catch(function () {
+        lookupBtn.disabled = false;
+        result.innerHTML = "<p class='error'>Could not reach the service.</p>";
+      });
+    }
+
+    lookupBtn.onclick = lookup;
+    pid.addEventListener("keydown", function (e) { if (e.key === "Enter") lookup(); });
+    pid.focus();
+  })();
+</script>
+</body>
+</html>

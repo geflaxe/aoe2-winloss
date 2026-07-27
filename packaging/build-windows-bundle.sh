@@ -36,7 +36,7 @@ python3 -m zipfile -e "$EMBED_ZIP" "$DIST/python"
 rm -f "$EMBED_ZIP"
 
 # 2. App files (source stays plain -> updates just replace these)
-cp -r "$ROOT/aoe2winloss" "$ROOT/overlay" "$ROOT/schema" "$ROOT/licenses" "$DIST/"
+cp -r "$ROOT/aoe2winloss" "$ROOT/overlay" "$ROOT/webui" "$ROOT/schema" "$ROOT/licenses" "$DIST/"
 cp "$ROOT/aoe2-winloss" "$ROOT/settings.example.env" "$ROOT/LICENSE" "$DIST/"
 for doc in README.adoc QUICKSTART.adoc DEPENDENCIES.adoc; do cp "$ROOT/$doc" "$DIST/"; done
 find "$DIST" -name '__pycache__' -type d -prune -exec rm -rf {} +

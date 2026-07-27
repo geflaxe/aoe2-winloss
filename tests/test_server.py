@@ -5,6 +5,7 @@ end to end: the overlay at ``/``, the JSON at ``/state``, and a 404. This covers
 the request-handling layer that the pure-logic unit tests do not touch.
 """
 
+import dataclasses
 import json
 import threading
 import urllib.error
@@ -12,6 +13,7 @@ import urllib.request
 
 import pytest
 
+from aoe2winloss import api, config as cfgmod
 from aoe2winloss.config import Config, ConfigStore
 from aoe2winloss.runtime import Runtime
 from aoe2winloss.server import make_server
@@ -107,3 +109,101 @@ def test_missing_overlay_file_returns_500(tmp_path):
         srv.shutdown()
         srv.server_close()
         thread.join(timeout=5)
+
+
+# --- setup / config UI + security -----------------------------------------------
+
+def _req(method, url, headers=None, data=None):
+    """Issue a request, returning (status, body_bytes); HTTP errors are captured."""
+    body = json.dumps(data).encode("utf-8") if data is not None else None
+    req = urllib.request.Request(url, data=body, method=method, headers=headers or {})
+    if body is not None:
+        req.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+
+
+@pytest.fixture
+def wserver(tmp_path):
+    """A running server whose live config file is a real temp settings.env."""
+    env = tmp_path / "settings.env"
+    cfgmod.sync_env_file(env)  # seeded from template -> blank profile (unconfigured)
+    cfg = dataclasses.replace(
+        cfgmod.build_config(cfgmod.load_env_file(env)),
+        port=0, bind_host="127.0.0.1", check_updates=False,
+    )
+    runtime = Runtime(ConfigStore(cfg, env),
+                      SessionState(cfg.profile_id, cfg.session_baseline), _Log())
+    srv, thread = _serve(runtime)
+    host, port = srv.server_address
+    try:
+        yield {"base": f"http://{host}:{port}", "env": env, "runtime": runtime}
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        thread.join(timeout=5)
+
+
+def test_setup_and_config_pages_served(wserver):
+    status, body = _req("GET", wserver["base"] + "/setup")
+    assert status == 200 and b"profile id" in body
+    status, body = _req("GET", wserver["base"] + "/config")
+    assert status == 200 and b"settings.env" in body
+
+
+def test_get_settings_raw_returns_file_text(wserver):
+    status, body = _req("GET", wserver["base"] + "/api/settings-raw")
+    assert status == 200
+    assert "AOE2_PROFILE_ID" in json.loads(body)["text"]
+
+
+def test_post_setup_writes_profile_and_reloads(wserver):
+    status, body = _req("POST", wserver["base"] + "/api/setup", data={"profile_id": "199325"})
+    assert status == 200 and json.loads(body)["ok"] is True
+    assert "AOE2_PROFILE_ID=199325" in wserver["env"].read_text(encoding="utf-8")
+    assert wserver["runtime"].store.get().profile_id == 199325  # applied live
+
+
+def test_post_setup_rejects_non_numeric(wserver):
+    status, _ = _req("POST", wserver["base"] + "/api/setup", data={"profile_id": "abc"})
+    assert status == 400
+
+
+def test_post_lookup_returns_alias(monkeypatch, wserver):
+    monkeypatch.setattr(api, "alias_for", lambda pid, **kw: "VIT | Hera")
+    status, body = _req("POST", wserver["base"] + "/api/lookup", data={"profile_id": "199325"})
+    assert status == 200 and json.loads(body)["alias"] == "VIT | Hera"
+
+
+def test_post_settings_raw_valid_and_invalid(wserver):
+    good = wserver["env"].read_text(encoding="utf-8").replace(
+        "AOE2_PROFILE_ID=", "AOE2_PROFILE_ID=199325")
+    status, _ = _req("POST", wserver["base"] + "/api/settings-raw", data={"text": good})
+    assert status == 200
+    assert wserver["runtime"].store.get().profile_id == 199325
+    # An invalid edit (non-numeric port) is rejected and not written.
+    status, body = _req("POST", wserver["base"] + "/api/settings-raw",
+                        data={"text": "AOE2_PROFILE_ID=1\nPORT=nope\n"})
+    assert status == 400 and b"invalid config" in body
+
+
+def test_write_endpoint_rejects_non_loopback_host(wserver):
+    # DNS-rebinding guard: a foreign Host is refused even though we connect to 127.0.0.1.
+    status, _ = _req("POST", wserver["base"] + "/api/setup",
+                     headers={"Host": "evil.example"}, data={"profile_id": "199325"})
+    assert status == 403
+
+
+def test_write_endpoint_rejects_cross_site(wserver):
+    # CSRF guard: a cross-site fetch (as a browser would label it) is refused.
+    status, _ = _req("POST", wserver["base"] + "/api/setup",
+                     headers={"Sec-Fetch-Site": "cross-site"}, data={"profile_id": "199325"})
+    assert status == 403
+
+
+def test_config_page_rejects_non_loopback_host(wserver):
+    status, _ = _req("GET", wserver["base"] + "/config", headers={"Host": "evil.example"})
+    assert status == 403
