@@ -203,6 +203,12 @@ hotkeys, direct Twitch chat commands, a richer overlay (opponent/civ), and pinni
 To make first use easy (no hand-editing a config file), the service serves a small
 web UI from the same localhost origin as the overlay:
 
+* `GET /dash` -- the *control dashboard*: the human-facing home, opened in the browser on
+  startup for a configured install (first run still opens `/setup`). A light hub -- live
+  status, everyday session actions (*Start fresh* / *Recover*), the "add it to your stream"
+  guide (the overlay URL + its *computed* size, measured by rendering the selected overlay
+  off-screen), an update line, and links to the detailed pages. The overlay is served at
+  both `/` and `/overlay`; `/overlay` is the promoted URL so `/` can be repurposed later.
 * `GET /setup` -- guided first-run page: paste a profile id, a Steam id64 / profile
   URL, or an aoe2companion link; the server resolves it to a single Relic id
   (`aoe2winloss/resolve.py`, see <<profile-sources>>) and looks it up

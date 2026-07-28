@@ -121,11 +121,15 @@ def run(runtime, log, open_browser):
     if cfg.is_configured:
         session = ("auto (last session)" if cfg.session_cutoff is None
                    else f"since {format_cutoff(cfg.session_cutoff)}")
+        dash_url = base_url + "dash"
         log.info(
-            f"serving overlay '{cfg.overlay_file}' at {base_url} "
+            f"serving overlay '{cfg.overlay_file}' at {base_url}overlay "
             f"(profile {cfg.profile_id}, poll {cfg.poll_interval}s, session {session})"
         )
-        log.info("add a Browser source in OBS/Streamlabs pointing at that URL. Ctrl+C to stop.")
+        log.info(f"open the dashboard to manage it and add it to OBS/Streamlabs: {dash_url}")
+        log.info("Ctrl+C to stop.")
+        if open_browser:
+            _open_browser(dash_url, log)
     else:
         setup_url = base_url + "setup"
         log.info(f"not configured yet -- open {setup_url} to enter your AoE2 profile id.")
@@ -193,7 +197,9 @@ def main(argv=None):
     store = ConfigStore(cfg, args.env)
     state = SessionState(cfg.profile_id, cfg.session_cutoff, cfg.session_gap_hours * 3600)
     runtime = Runtime(store, state, log)
-    open_browser = (not args.no_browser) and (not cfg.is_configured)
+    # Open the browser on startup so users never memorise the URL: the dashboard when
+    # configured, the setup page on first run. --no-browser suppresses it.
+    open_browser = not args.no_browser
     try:
         return run(runtime, log, open_browser)
     except OSError as exc:

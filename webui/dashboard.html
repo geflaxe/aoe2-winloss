@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>aoe2-winloss &mdash; dashboard</title>
+<!-- Control dashboard: the human-facing home, opened in the browser on startup for a
+     configured install. Light hub -- status + everyday session actions + the "add it to
+     your stream" guide (with the overlay's computed size) + links to the detailed pages
+     (/setup, /session, /config). The overlay itself is served at / and /overlay; we
+     promote /overlay so / can be repurposed later. -->
+<style>
+  :root { color-scheme: light dark; --bg:#f4f5f7; --fg:#1c2024; --muted:#5b636b;
+          --card:#fff; --border:#dfe3e6; --accent:#2f6feb; --win:#0a8a43; --loss:#c4362f;
+          --soft:#e6e8eb; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#16191d; --fg:#e6e8eb; --muted:#9aa2ab; --card:#1e2227; --border:#2c323a;
+            --win:#4ac57e; --loss:#e06c5c; --soft:#2c323a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:2rem 1rem; font:16px/1.5 system-ui,"Segoe UI",Arial,sans-serif;
+         background:var(--bg); color:var(--fg); display:flex; justify-content:center; }
+  main { width:100%; max-width:44rem; }
+  h1 { font-size:1.6rem; margin:0 0 .15rem; }
+  p.lede { margin:0 0 1.4rem; color:var(--muted); }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px;
+          padding:1.1rem 1.25rem; margin-bottom:1.1rem; }
+  .card h2 { font-size:1.05rem; margin:0 0 .7rem; }
+  .score { display:flex; gap:1.1rem; align-items:baseline; flex-wrap:wrap; }
+  .score b { font-size:1.6rem; } .win { color:var(--win); } .loss { color:var(--loss); }
+  .muted { color:var(--muted); } .sub { color:var(--muted); font-size:.92rem; margin:.4rem 0 0; }
+  .bar { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; margin-top:.8rem; }
+  button { font-family:inherit; padding:.55rem 1rem; font-size:1rem; font-weight:600;
+           cursor:pointer; border:0; border-radius:8px; background:var(--accent); color:#fff; }
+  button.secondary { background:var(--soft); color:var(--fg); }
+  button.mini { padding:.3rem .6rem; font-size:.85rem; }
+  button:disabled { opacity:.55; cursor:default; }
+  a { color:var(--accent); }
+  code { background:var(--soft); padding:.12rem .4rem; border-radius:5px;
+         font:14px/1.4 ui-monospace,Consolas,monospace; }
+  .field { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; margin:.5rem 0; }
+  .field .k { min-width:5.5rem; color:var(--muted); font-size:.92rem; }
+  ol.steps { margin:.4rem 0 0; padding-left:1.2rem; } ol.steps li { margin:.15rem 0; }
+  .ok { color:var(--win); } .error { color:var(--loss); }
+  #msg { min-height:1.2em; font-size:.92rem; margin-left:.25rem; }
+  footer { margin-top:.6rem; font-size:.9rem; color:var(--muted); }
+  footer a { margin:0 .15rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>aoe2-winloss</h1>
+  <p class="lede">Your session win/loss counter. Manage it here, then add it to your stream.</p>
+
+  <div class="card">
+    <h2>Status</h2>
+    <div class="score" id="score"><span class="muted">Loading&hellip;</span></div>
+    <p class="sub" id="mode"></p>
+    <div class="bar">
+      <button id="reset" type="button">Start fresh</button>
+      <button id="recover" class="secondary" type="button" style="display:none">Recover last session</button>
+      <a href="session" style="margin-left:.3rem;font-size:.92rem">Pick a cutoff on the timeline &rarr;</a>
+      <span id="msg" role="status" aria-live="polite"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Add it to your stream (OBS / Streamlabs)</h2>
+    <div class="field">
+      <span class="k">Browser URL</span>
+      <code id="ovl-url">&hellip;</code>
+      <button class="secondary mini" id="copy-url" type="button">Copy</button>
+    </div>
+    <div class="field">
+      <span class="k">Source size</span>
+      <code id="ovl-size">measuring&hellip;</code>
+      <button class="secondary mini" id="copy-size" type="button" style="display:none">Copy</button>
+    </div>
+    <ol class="steps">
+      <li>Add a <strong>Browser</strong> source.</li>
+      <li>Set its <strong>URL</strong> to the address above.</li>
+      <li>Set its <strong>Width</strong> and <strong>Height</strong> to the size above &mdash;
+        the overlay is a fixed size, so the box hugs it exactly.</li>
+      <li>Drag it where you want it in your layout.</li>
+    </ol>
+    <p class="sub">Only <em>ranked (automatch)</em> games are counted.
+      <a href="overlay" target="_blank" rel="noopener">Preview the overlay</a>.</p>
+  </div>
+
+  <div class="card">
+    <h2>Settings</h2>
+    <p class="sub" id="update-line">Checking for updates&hellip;</p>
+    <div class="bar">
+      <a href="setup">Change profile / look</a> &middot;
+      <a href="config">Advanced config &amp; updates</a>
+    </div>
+  </div>
+
+  <footer>
+    <a href="dash">Dashboard</a> &middot; <a href="setup">Setup</a> &middot;
+    <a href="session">Session</a> &middot; <a href="config">Config</a> &middot;
+    <a href="overlay" target="_blank" rel="noopener">Overlay</a>
+  </footer>
+</main>
+
+<script>
+(function () {
+  var el = function (id) { return document.getElementById(id); };
+  var msg = el("msg");
+  function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];});}
+  function getJSON(u){ return fetch(u,{cache:"no-store"}).then(function(r){return r.json().then(function(j){return{ok:r.ok,body:j};});}); }
+  function post(u){ return fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})
+      .then(function(r){return r.json().then(function(j){return{ok:r.ok,body:j};});}); }
+  function vlabel(s){ return "v" + String(s).replace(/^v/i,""); }
+
+  // --- status + session ------------------------------------------------------
+  function renderStatus(s){
+    if (!s.profile_id){
+      el("score").innerHTML = "<span class='muted'>Not set up yet &mdash; <a href='setup'>finish setup</a>.</span>";
+      el("mode").textContent = "";
+      return;
+    }
+    var parts = ["<span><b class='win'>W " + s.wins + "</b></span>",
+                 "<span><b class='loss'>L " + s.losses + "</b></span>"];
+    if (typeof s.winRate === "number") parts.push("<span class='muted'>WR " + s.winRate + "%</span>");
+    if (typeof s.streak === "number" && s.streak) parts.push("<span class='muted'>Streak " + (s.streak>0?"W":"L") + Math.abs(s.streak) + "</span>");
+    if (typeof s.currentRating === "number") parts.push("<span class='muted'>MMR " + s.currentRating + "</span>");
+    el("score").innerHTML = parts.join("");
+    el("mode").innerHTML = "Profile " + esc(s.profile_id) + " &middot; " + (s.auto
+      ? "automatic (your last session)"
+      : "frozen since " + esc(s.cutoff)) + (s.api_ok ? "" : " &middot; <span class='error'>game servers unreachable</span>");
+    el("recover").style.display = s.auto ? "none" : "";
+  }
+  function loadStatus(){ return getJSON("api/session").then(function(r){ if(r.ok) renderStatus(r.body); }); }
+
+  function act(url){
+    msg.innerHTML = "<span class='muted'>Saving&hellip;</span>";
+    post(url).then(function(r){
+      if(!r.ok){ msg.innerHTML = "<span class='error'>" + esc((r.body&&r.body.error)||"failed") + "</span>"; return; }
+      renderStatus(r.body); msg.innerHTML = "<span class='ok'>Saved.</span>";
+    }).catch(function(){ msg.innerHTML = "<span class='error'>Could not reach the service.</span>"; });
+  }
+  el("reset").onclick = function(){ act("api/session/reset"); };
+  el("recover").onclick = function(){ act("api/session/recover"); };
+
+  // --- OBS guide: URL + computed overlay size --------------------------------
+  var overlayUrl = location.origin + "/overlay";
+  el("ovl-url").textContent = overlayUrl;
+
+  function copyBtn(btn, getText){
+    btn.onclick = function(){
+      var t = getText();
+      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject())
+        .then(function(){ var o = btn.textContent; btn.textContent = "Copied"; setTimeout(function(){ btn.textContent = o; }, 1200); })
+        .catch(function(){ /* clipboard blocked -- the value is visible to copy by hand */ });
+    };
+  }
+  copyBtn(el("copy-url"), function(){ return overlayUrl; });
+
+  // Render the *currently selected* overlay off-screen and measure it, so the size is
+  // always correct (retro, classic, or a custom look) -- no hard-coded numbers here.
+  function measureOverlay(){
+    var f = document.createElement("iframe");
+    f.style.cssText = "position:absolute;left:-9999px;top:-9999px;width:1600px;height:400px;border:0;visibility:hidden;";
+    f.src = "overlay?fit";
+    f.onload = function(){
+      try {
+        var doc = f.contentWindow.document;
+        var finish = function(){
+          var r = doc.getElementById("counter").getBoundingClientRect();
+          var w = Math.ceil(r.width), h = Math.ceil(r.height);
+          if (w && h){
+            el("ovl-size").textContent = w + " x " + h + " px";
+            var cb = el("copy-size"); cb.style.display = ""; copyBtn(cb, function(){ return w + " x " + h; });
+          } else { el("ovl-size").textContent = "open the overlay with ?fit to read the size"; }
+          setTimeout(function(){ f.remove(); }, 0);
+        };
+        if (doc.fonts && doc.fonts.ready) { doc.fonts.ready.then(finish); } else { finish(); }
+      } catch (e) {
+        el("ovl-size").textContent = "open " + overlayUrl + "?fit to read the size";
+        f.remove();
+      }
+    };
+    document.body.appendChild(f);
+  }
+
+  // --- update status ---------------------------------------------------------
+  function loadUpdate(){
+    getJSON("api/update").then(function(r){
+      if(!r.ok){ el("update-line").textContent = ""; return; }
+      var u = r.body;
+      if (u.available && u.bundled){
+        el("update-line").innerHTML = "<strong class='ok'>" + esc(vlabel(u.latest)) +
+          " available</strong> (you have " + esc(vlabel(u.current)) + ") &mdash; " +
+          "<a href='config'>update now</a>.";
+      } else if (u.available){
+        el("update-line").innerHTML = esc(vlabel(u.latest)) + " available &mdash; " +
+          "<a href='" + esc(u.channel_url) + "' target='_blank' rel='noopener'>get it</a>.";
+      } else {
+        el("update-line").innerHTML = "On " + esc(vlabel(u.current)) + " &mdash; up to date.";
+      }
+    }).catch(function(){ el("update-line").textContent = ""; });
+  }
+
+  loadStatus();
+  measureOverlay();
+  loadUpdate();
+  setInterval(loadStatus, 3000);
+})();
+</script>
+</body>
+</html>

@@ -48,10 +48,15 @@ copy the *Relic ID shown on the page* -- *not* the number in the web address
 [[obs]]
 == Add it to your stream (OBS / Streamlabs)
 
+The *dashboard* has these steps and the exact size built in -- it opens in your browser
+when the tool starts (or visit `http://127.0.0.1:8777/dash`). In short:
+
 . Add a *Browser* source.
-. Set the *URL* to `http://127.0.0.1:8777/`.
-. Set the *size* to fit the counter (start around 640 x 100 and resize until the bar
-  fits snugly -- the bundled looks differ a little in size).
+. Set the *URL* to `http://127.0.0.1:8777/overlay`.
+. Set the *size* to the overlay's fixed dimensions -- for the default *retro* look that is
+  *611 x 53*. The overlay is a fixed size that never changes with the score, so the box
+  hugs it exactly -- no oversized, hard-to-snap bounding box. (The dashboard shows the
+  exact size for whichever look you pick.)
 . Drag it where you want it in your layout.
 
 It shows your *ranked* wins/losses for the current session (custom and unranked lobby

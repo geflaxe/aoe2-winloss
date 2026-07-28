@@ -156,6 +156,16 @@ def test_setup_and_config_pages_served(wserver):
     assert status == 200 and b"settings.env" in body
 
 
+def test_dashboard_page_served(wserver):
+    status, body = _req("GET", wserver["base"] + "/dash")
+    assert status == 200 and b"/overlay" in body  # promotes the /overlay URL in its guide
+
+
+def test_dashboard_rejects_non_loopback_host(wserver):
+    status, _ = _req("GET", wserver["base"] + "/dash", headers={"Host": "evil.example"})
+    assert status == 403
+
+
 def test_get_settings_raw_returns_file_text(wserver):
     status, body = _req("GET", wserver["base"] + "/api/settings-raw")
     assert status == 200

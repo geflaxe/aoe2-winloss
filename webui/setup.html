@@ -85,8 +85,9 @@
   </div>
 
   <footer>
-    <a href="session">Manage session</a> &middot;
-    Prefer editing the raw file? <a href="config">Open the advanced config editor</a>.
+    <a href="dash">Dashboard</a> &middot; <a href="setup">Setup</a> &middot;
+    <a href="session">Session</a> &middot; <a href="config">Config</a> &middot;
+    <a href="overlay" target="_blank" rel="noopener">Overlay</a>
   </footer>
 </main>
 
@@ -120,7 +121,7 @@
         result.innerHTML =
           "<p class='ok'>Saved! The counter is now tracking profile " + esc(res.body.profile_id) + "." +
           (restart.length ? " (Restart to apply: " + esc(restart.join(", ")) + ".)" : "") + "</p>" +
-          "<p><a href='/'>Open the overlay preview</a> &mdash; then add it as a Browser source in OBS.</p>";
+          "<p><a href='dash'>Open the dashboard</a> &mdash; it has your overlay URL, size, and the steps to add it in OBS.</p>";
       }).catch(function () { result.innerHTML = "<p class='error'>Could not reach the service.</p>"; });
     }
 

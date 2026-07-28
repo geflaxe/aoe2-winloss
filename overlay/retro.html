@@ -36,24 +36,36 @@
     background: linear-gradient(180deg, var(--forest), var(--forest-dark));
     border: 3px solid var(--copper);
     box-shadow: 3px 3px 0 var(--forest-dark), inset 0 0 0 1px var(--copper-dark);
-    padding: 14px 18px;
+    padding: 9px 12px;
     display: inline-flex;
     align-items: center;
-    gap: 16px;
+    gap: 11px;
     white-space: nowrap;
     image-rendering: pixelated;
     text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.35);
   }
-  #counter .group { display: inline-flex; align-items: center; gap: 10px; }
-  #counter .item { display: inline-flex; align-items: center; gap: 8px; }
+  #counter .group { display: inline-flex; align-items: center; gap: 7px; }
+  #counter .item { display: inline-flex; align-items: center; gap: 6px; }
   #counter .sec { font-size: 0.8em; }
-  #counter .label { font-size: 0.55em; color: var(--cream); opacity: 0.62; }
+  #counter .label { font-size: 0.62em; color: var(--cream); opacity: 0.72; }
   /* Bold copper divider between groups (two-level separation). */
-  #counter .divider { width: 3px; height: 22px; background: var(--copper); box-shadow: 1px 1px 0 var(--forest-dark); }
+  #counter .divider { width: 3px; height: 18px; background: var(--copper); box-shadow: 1px 1px 0 var(--forest-dark); }
   #counter .mmr-delta { font-size: 0.9em; }
   #counter .w, #counter .pos { color: var(--cabbage); }
   #counter .l, #counter .neg { color: var(--loss); }
   #counter .mmr { color: var(--copper); }
+  /* Fixed, content-independent size. Reserve each value's slot (tabular digits + a
+     min-width) and keep the optional groups in layout (toggled via visibility, not
+     display), so the pill never reflows as stats appear/disappear or digits grow. The
+     OBS/Streamlabs box then hugs the same size in every state -- even "W 0 - L 0". */
+  #counter { font-variant-numeric: tabular-nums; }
+  #wins, #losses, #wr, #streak, #mmr, #mmr-delta { display: inline-block; }
+  #wins, #losses, #wr, #streak { text-align: center; }
+  #wins, #losses { min-width: 2ch; }
+  #wr { min-width: 4ch; }
+  #streak { min-width: 3ch; }
+  #mmr { min-width: 4ch; text-align: right; }                    /* hug the delta */
+  #mmr-delta { min-width: 5ch; text-align: left; margin-left: -4px; }  /* reserved delta room */
 </style>
 </head>
 <body>
@@ -86,7 +98,9 @@
       var grpWr = el("grp-wr"), grpStreak = el("grp-streak"),
           grpMmr = el("grp-mmr"), divMmr = el("div-mmr");
 
-      function show(node, visible) { node.style.display = visible ? "" : "none"; }
+      // Toggle visibility (not display) so a hidden stat keeps reserving its space and
+      // the pill stays a fixed size -- see the sizing CSS above.
+      function show(node, visible) { node.style.visibility = visible ? "visible" : "hidden"; }
 
       function render(s) {
         winsEl.textContent = s.wins;
@@ -125,6 +139,26 @@
           .catch(function () { /* fail-silent: keep last value, never show an error on stream */ });
       }
 
+      if (/[?&]fit\b/.test(location.search)) {
+        // Sizing helper (docs/custom-overlays.adoc): render a representative full state,
+        // outline the pill, and show the exact Browser source size to enter. The size is
+        // the same in every state, so this is the number to use.
+        render({ wins: 88, losses: 88, winRate: 100, streak: 9, currentRating: 2999, eloDelta: 99 });
+        box.style.outline = "1px solid #ff00aa";
+        var tag = document.createElement("div");
+        tag.style.cssText = "position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);" +
+          "z-index:9;font:700 clamp(28px,6vw,52px)/1.2 system-ui,Arial,sans-serif;" +
+          "color:#fff;background:#c81e6e;padding:12px 22px;border-radius:12px;" +
+          "white-space:nowrap;text-align:center;box-shadow:0 3px 16px rgba(0,0,0,.6);";
+        document.body.appendChild(tag);
+        var report = function () {
+          var r = box.getBoundingClientRect();
+          tag.textContent = "Browser source size: " + Math.ceil(r.width) + " x " + Math.ceil(r.height) + " px";
+        };
+        report();
+        window.addEventListener("resize", report);
+        return;  // no polling in fit mode
+      }
       tick();
       setInterval(tick, 1500);
     })();

@@ -56,6 +56,14 @@ An overlay *MUST*:
 It *SHOULD* keep text legible over any scene (outline/stroke or shadow) and avoid
 layout that depends on the browser-source size (see <<obs>>).
 
+It *SHOULD* render at a *fixed, content-independent size* so the Browser source box can
+be set once and always hugs it. A Browser source box does not shrink-wrap to content
+(<<obs>>), so an overlay that grows/shrinks with the score leaves an awkward oversized
+box. The bundled overlays keep a constant size by reserving each value's slot
+(`min-width` + `font-variant-numeric: tabular-nums`) and toggling optional stats with
+`visibility` (which keeps their space) rather than `display:none` (which reflows). Add
+`?fit` to the overlay URL to see the exact size to enter (see <<obs>>).
+
 == Minimal skeleton
 
 [source,html]
@@ -100,19 +108,26 @@ OVERLAY_FILE=minimal.html
 == OBS / Streamlabs integration
 
 . Add a *Browser* source.
-. *URL:* `http://127.0.0.1:<PORT>/` (the `PORT` from your `settings.env`, default 8777).
+. *URL:* `http://127.0.0.1:<PORT>/overlay` (the `PORT` from your `settings.env`, default
+  8777). The overlay is also served at `/`, but prefer `/overlay` -- `/` is reserved for
+  the control dashboard in future.
 . *Size:* set *Width* and *Height* to fit your overlay's design.
 
 [IMPORTANT]
 ====
-The Browser source has a *fixed canvas*. Content larger than the Width/Height is
-*clipped*; content smaller leaves *transparent* space (harmless). So size the source
-to your overlay:
+The Browser source has a *fixed canvas* and does *not* resize to fit content. Content
+larger than the Width/Height is *clipped*; content smaller leaves *transparent* space, so
+the selection box is bigger than the visible overlay and awkward to snap. Size the source
+to the overlay:
 
-* If your overlay renders at a known size, set Width/Height to match.
-* If it's a single line of text like the skeleton, a wide-but-short box works
-  (e.g. 700 x 120); increase Width if longer text gets cut off.
-* After changing your HTML's dimensions, update the Browser source size to match.
+* *Easiest -- the dashboard* (`http://127.0.0.1:<PORT>/dash`) shows the exact
+  *"Source size"* for the selected overlay; enter that Width and Height.
+* *Or the fit helper:* open `http://127.0.0.1:<PORT>/overlay?fit` in a web browser. It
+  outlines the overlay and prints the exact *"Browser source size"*. The bundled overlays
+  are a fixed size, so this number is correct in every state (full stats or `W 0 - L 0`).
+* If your own overlay renders at a known fixed size, set Width/Height to match.
+* Design for a fixed size (see the rendering rules above) so you never have to re-measure
+  as the score changes.
 ====
 
 Other handy Browser-source options: enable *"Refresh browser when scene becomes

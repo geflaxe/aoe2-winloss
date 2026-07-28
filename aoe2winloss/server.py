@@ -124,12 +124,14 @@ def make_handler(runtime):
             elif path == "/state":
                 self._send(200, json.dumps(runtime.state.snapshot()).encode("utf-8"),
                            "application/json; charset=utf-8")
-            elif path in ("/setup", "/config", "/session", "/api/settings-raw",
+            elif path in ("/dash", "/setup", "/config", "/session", "/api/settings-raw",
                           "/api/avatar", "/api/session", "/api/matches", "/api/update"):
                 # Config surface: loopback-only (do not reveal or serve to a rebind).
                 if not self._host_ok():
                     return self._deny()
-                if path == "/setup":
+                if path == "/dash":
+                    self._serve_page("dashboard.html")
+                elif path == "/setup":
                     self._serve_page("setup.html")
                 elif path == "/config":
                     self._serve_page("config.html")
@@ -348,8 +350,8 @@ def make_handler(runtime):
                 selfupdate.stage_and_spawn(zip_path, info["tag"], runtime.log)
             except Exception as exc:  # noqa: BLE001 -- surface any failure, keep running
                 return self._send_json(502, {"error": f"update failed: {exc}"})
-            self._send_json(200, {"ok": True, "applying": True, "tag": info["tag"]})
             runtime.updating.set()  # -> CLI exits with RESTART_EXIT_CODE (launcher closes)
+            self._send_json(200, {"ok": True, "applying": True, "tag": info["tag"]})
             selfupdate.schedule_restart(self.server)  # exit so the updater can proceed
 
         def _post_update_auto(self, body):
