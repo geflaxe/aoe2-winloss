@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/geflaxe/aoe2-winloss/schema/update.schema.json",
+  "title": "aoe2-winloss /api/update payload",
+  "description": "Update status served by the local service to the /config page.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["current", "latest", "available", "bundled", "auto_update", "channel_url", "error"],
+  "properties": {
+    "current": {
+      "type": "string",
+      "description": "The running version (aoe2winloss.__version__)."
+    },
+    "latest": {
+      "type": ["string", "null"],
+      "description": "Newest available release tag, or null if none newer / check failed."
+    },
+    "available": {
+      "type": "boolean",
+      "description": "True when a newer release with a Windows bundle exists."
+    },
+    "bundled": {
+      "type": "boolean",
+      "description": "True for a self-updatable Windows bundle (source checkouts are false)."
+    },
+    "auto_update": {
+      "type": "boolean",
+      "description": "Whether AUTO_UPDATE (apply-on-startup) is enabled."
+    },
+    "channel_url": {
+      "type": "string",
+      "description": "Releases page URL, used as the manual-download fallback link."
+    },
+    "error": {
+      "type": ["string", "null"],
+      "description": "Message if the update check itself failed (offline, rate-limited); else null."
+    }
+  }
+}

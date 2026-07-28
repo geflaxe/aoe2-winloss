@@ -14,12 +14,13 @@ See ../docs/design.adoc ("Browser configuration" + its threat model).
 from __future__ import annotations
 
 import json
+import tempfile
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, api, config, core, resolve
+from . import __version__, api, config, core, resolve, selfupdate, update
 
 # Bundled overlays and the web-UI pages (setup/config). Distinct dirs: overlays are
 # stream graphics, webui pages are app control surfaces.
@@ -124,7 +125,7 @@ def make_handler(runtime):
                 self._send(200, json.dumps(runtime.state.snapshot()).encode("utf-8"),
                            "application/json; charset=utf-8")
             elif path in ("/setup", "/config", "/session", "/api/settings-raw",
-                          "/api/avatar", "/api/session", "/api/matches"):
+                          "/api/avatar", "/api/session", "/api/matches", "/api/update"):
                 # Config surface: loopback-only (do not reveal or serve to a rebind).
                 if not self._host_ok():
                     return self._deny()
@@ -140,6 +141,8 @@ def make_handler(runtime):
                     self._send_json(200, self._session_payload())
                 elif path == "/api/matches":
                     self._get_matches()
+                elif path == "/api/update":
+                    self._get_update()
                 else:
                     self._get_settings_raw()
             else:
@@ -154,6 +157,8 @@ def make_handler(runtime):
                 "/api/session/reset": self._post_session_reset,
                 "/api/session/recover": self._post_session_recover,
                 "/api/session/cutoff": self._post_session_cutoff,
+                "/api/update/apply": self._post_update_apply,
+                "/api/update/auto": self._post_update_auto,
             }
             if path not in writers:
                 return self._send(404, b"not found", "text/plain; charset=utf-8")
@@ -301,6 +306,57 @@ def make_handler(runtime):
             if epoch is None:
                 return self._send_json(400, {"error": "invalid cutoff"})
             self._write_cutoff(config.format_cutoff(epoch))
+
+        # --- update controls --------------------------------------------------
+        def _get_update(self):
+            """Report update status for the /config page (see schema/update.schema.json)."""
+            cfg = runtime.store.get()
+            info, err = selfupdate.check(__version__)
+            channel = (info or {}).get("html_url") \
+                or f"https://github.com/{update.GITHUB_REPO}/releases"
+            self._send_json(200, {
+                "current": __version__,
+                "latest": info["tag"] if info else None,
+                "available": bool(info),
+                "bundled": selfupdate.is_bundled(),
+                "auto_update": cfg.auto_update,
+                "channel_url": channel,
+                "error": err,
+            })
+
+        def _post_update_apply(self, body):
+            # Download + verify a newer bundle, then hand off to the detached updater and
+            # shut down so it can overwrite the (now unlocked) files and relaunch.
+            if not selfupdate.is_bundled():
+                return self._send_json(400, {
+                    "error": "not a bundled install -- update via git, or download the "
+                             "latest zip from the Releases page"})
+            info, err = selfupdate.check(__version__, force=True)
+            if not info:
+                if err:
+                    return self._send_json(502, {"error": f"could not check for updates: {err}"})
+                return self._send_json(409, {"error": "already up to date"})
+            try:
+                staging = Path(tempfile.mkdtemp(prefix="aoe2wl-dl-"))
+                zip_path = staging / Path(info["asset_url"]).name
+                selfupdate.download(info["asset_url"], zip_path, info.get("size"))
+                selfupdate.verify(zip_path, info["tag"], info.get("sha256"))
+                selfupdate.stage_and_spawn(zip_path, info["tag"], runtime.log)
+            except Exception as exc:  # noqa: BLE001 -- surface any failure, keep running
+                return self._send_json(502, {"error": f"update failed: {exc}"})
+            self._send_json(200, {"ok": True, "applying": True, "tag": info["tag"]})
+            selfupdate.schedule_restart(self.server)  # exit so the updater can proceed
+
+        def _post_update_auto(self, body):
+            # Toggle AUTO_UPDATE (apply-on-startup) and apply it live.
+            enabled = bool(body.get("enabled"))
+            config.update_env_values(runtime.store.env_path,
+                                     {"AUTO_UPDATE": "true" if enabled else "false"})
+            try:
+                runtime.reload()
+            except (ValueError, KeyError) as exc:
+                return self._send_json(400, {"error": f"config invalid after save: {exc}"})
+            self._send_json(200, {"ok": True, "auto_update": enabled})
 
         def log_message(self, *args):
             # Silence the default per-request stderr access log; the poller logs instead.

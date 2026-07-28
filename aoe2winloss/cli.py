@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import argparse
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
 
-from . import __version__, api, update
+from . import __version__, api, selfupdate, update
 from .config import ConfigStore, build_config, format_cutoff, load_env_file, sync_env_file
 from .runtime import Runtime
 from .server import make_server
@@ -69,6 +70,33 @@ def poll_loop(runtime):
         # Sleep out the interval, but wake early when poked (config change / shutdown).
         poke.wait(cfg.poll_interval)
         poke.clear()
+
+
+def _maybe_auto_update(log):
+    """If AUTO_UPDATE is on and this is a bundled install, apply a newer release and exit.
+
+    Fail-safe: any problem (offline, verify fails, not bundled) is logged and returns
+    False, so the app just starts normally on the current version. On success it stages
+    the detached updater and returns True -- the caller exits so the updater can relaunch.
+    """
+    if not selfupdate.is_bundled():
+        return False
+    try:
+        info, err = selfupdate.check(__version__, force=True)
+        if err and not info:
+            log.info(f"update check skipped: {err}")
+            return False
+        if not info:
+            return False
+        log.info(f"update {info['tag']} available -- installing, then restarting…")
+        tmp_zip = Path(tempfile.mkdtemp(prefix="aoe2wl-dl-")) / Path(info["asset_url"]).name
+        selfupdate.download(info["asset_url"], tmp_zip, info.get("size"))
+        selfupdate.verify(tmp_zip, info["tag"], info.get("sha256"))
+        selfupdate.stage_and_spawn(tmp_zip, info["tag"], log)
+        return True
+    except Exception as exc:  # noqa: BLE001 -- never let auto-update block startup
+        log.error(f"auto-update skipped: {exc}")
+        return False
 
 
 def _open_browser(url, log):
@@ -155,6 +183,8 @@ def main(argv=None):
     except (ValueError, KeyError) as exc:
         log.error(f"bad config in {args.env}: {exc}")
         return 2
+    if cfg.auto_update and _maybe_auto_update(log):
+        return 0  # the staged updater will overwrite the install and relaunch the new version
     store = ConfigStore(cfg, args.env)
     state = SessionState(cfg.profile_id, cfg.session_cutoff, cfg.session_gap_hours * 3600)
     runtime = Runtime(store, state, log)

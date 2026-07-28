@@ -190,6 +190,7 @@ class Config:
     session_gap_hours: float
     overlay_file: str
     check_updates: bool
+    auto_update: bool
 
     @property
     def is_configured(self):
@@ -217,6 +218,7 @@ def build_config(env):
         session_gap_hours=float(env["SESSION_GAP_HOURS"]),
         overlay_file=env["OVERLAY_FILE"],
         check_updates=parse_bool(env["CHECK_UPDATES"]),
+        auto_update=parse_bool(env["AUTO_UPDATE"]),
     )
 
 

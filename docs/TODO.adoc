@@ -20,6 +20,11 @@ So completed work does not read as pending:
 * *Raw config editor* (`/config`) -- validated, applied live where possible.
 * *Live config apply* -- shared config store; only `PORT`/`BIND_HOST` need a restart.
 * *Update check* on startup; *config self-heal* (template gains keys on upgrade).
+* *In-app self-update* -- `/config` shows the version status, an *Update now* button, and an
+  *auto-install on startup* toggle (`AUTO_UPDATE`, default off). Downloads the release bundle,
+  verifies it, and swaps the whole install (runtime included) via a detached updater that
+  waits for exit, backs up + rolls back, and relaunches; preserves `settings.env` + custom
+  overlays. Windows bundle only (source = notify). See link:design.adoc#update-model[design.adoc].
 * *Smart profile input* (setup page) -- paste a Relic id, a Steam id64 / profile URL,
   or an aoe2companion link; resolved to a unique profile and confirmed by name. Sources
   and resolution recorded in link:design.adoc#profile-sources[design.adoc]; kept honest
@@ -131,6 +136,22 @@ PDF docs in the bundle:: Ship a *PDF of the README* (and maybe the other docs) i
   during `packaging/build-windows-bundle.sh` (e.g. `asciidoctor-pdf`). Trade-off: the build
   is currently pure download-and-copy (runs anywhere, nothing compiled/installed) -- PDF
   generation adds a real toolchain dependency, so gate it or document the prerequisite.
+  _New idea; small--medium._
+Signed releases (update authenticity):: In-app self-update auto-runs freshly downloaded
+  code, so a *compromised GitHub release = code execution* on the streamer's PC. A
+  published SHA-256 is only a *corruption* check (an attacker who can replace the zip edits
+  the checksum too; TLS already covers transit), *not* authenticity. Real fix: *sign the
+  release artifact* (e.g. `minisign`/`signify`, or a GPG detached signature) with a key kept
+  *offline*, and verify it against a *public key baked into the app* before applying an
+  update -- then a release compromise alone can't forge one. Trade-offs: a signing step +
+  key management in the release runbook, the embedded public key makes rotation need an app
+  update, and it stays trust-on-first-use. _New idea; small--medium._
+Manifest-based update cleanup:: Self-update applies via an *in-place, non-purging overwrite*
+  (only adds/overwrites files the release ships, never deletes) -- which preserves
+  `settings.env` and custom overlays for free, but leaves a file *removed* in a newer
+  release behind as a harmless *orphan* (e.g. a deleted `.py` module). Future: ship a
+  per-release *file manifest* so the updater can remove orphaned bundled files while still
+  preserving user data, or extract fresh beside the install, migrate user data, and swap.
   _New idea; small--medium._
 
 == Tech evolution

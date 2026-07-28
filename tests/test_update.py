@@ -49,3 +49,33 @@ def test_fail_silent_on_error(monkeypatch):
     log = FakeLog()
     update.check_for_update("0.1.0", log)  # must not raise
     assert log.infos == []
+
+
+# --- available_update (release-asset resolution for self-update) ------------------
+
+_WIN_ASSET = {"name": "aoe2-winloss-win-v9.9.9.zip",
+              "browser_download_url": "http://example/win.zip", "size": 123}
+
+
+def _release(tag, assets=None):
+    return {"tag_name": tag, "html_url": "http://example/rel", "assets": assets or []}
+
+
+def test_available_update_returns_asset_when_newer(monkeypatch):
+    monkeypatch.setattr(update, "_release_json", lambda *a, **k: _release("v9.9.9", [_WIN_ASSET]))
+    info = update.available_update("0.1.0")
+    assert info["tag"] == "v9.9.9"
+    assert info["asset_url"] == "http://example/win.zip"
+    assert info["size"] == 123
+    assert info["sha256"] is None  # no SHA256SUMS asset present
+
+
+def test_available_update_none_when_not_newer(monkeypatch):
+    monkeypatch.setattr(update, "_release_json", lambda *a, **k: _release("v0.1.0", [_WIN_ASSET]))
+    assert update.available_update("0.1.0") is None
+
+
+def test_available_update_none_without_windows_asset(monkeypatch):
+    other = {"name": "source.tar.gz", "browser_download_url": "http://example/src"}
+    monkeypatch.setattr(update, "_release_json", lambda *a, **k: _release("v9.9.9", [other]))
+    assert update.available_update("0.1.0") is None

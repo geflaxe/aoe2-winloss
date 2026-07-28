@@ -10,6 +10,7 @@ from support import PLACEHOLDER_PROFILE_ID as PROFILE, load_matches
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = ROOT / "schema" / "state.schema.json"
+UPDATE_SCHEMA = ROOT / "schema" / "update.schema.json"
 
 
 GAP = 5 * 3600
@@ -35,6 +36,32 @@ def test_state_payload_matches_schema(tmp_path, snap):
     instance.write_text(json.dumps(snap), encoding="utf-8")
     result = subprocess.run(
         ["check-jsonschema", "--schemafile", str(SCHEMA), str(instance)],
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def _update_payloads():
+    base = {"current": "0.2.1", "channel_url": "https://example/releases"}
+    return [
+        {**base, "latest": None, "available": False, "bundled": False,
+         "auto_update": False, "error": None},
+        {**base, "latest": "v0.3.0", "available": True, "bundled": True,
+         "auto_update": True, "error": None},
+        {**base, "latest": None, "available": False, "bundled": True,
+         "auto_update": False, "error": "offline"},
+    ]
+
+
+@pytest.mark.skipif(
+    shutil.which("check-jsonschema") is None, reason="check-jsonschema not installed"
+)
+@pytest.mark.parametrize("payload", _update_payloads())
+def test_update_payload_matches_schema(tmp_path, payload):
+    instance = tmp_path / "update.json"
+    instance.write_text(json.dumps(payload), encoding="utf-8")
+    result = subprocess.run(
+        ["check-jsonschema", "--schemafile", str(UPDATE_SCHEMA), str(instance)],
         capture_output=True, text=True,
     )
     assert result.returncode == 0, result.stdout + result.stderr

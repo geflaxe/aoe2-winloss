@@ -36,11 +36,19 @@
   .ok { color: #067647; }
   .muted { color: #5b636b; }
   footer { margin-top: 1.25rem; font-size: .875rem; }
+  .ubox { border: 1px solid #dfe3e6; border-radius: 10px; padding: .8rem 1rem;
+          margin-bottom: 1.1rem; background: #fff; }
+  .urow { display: flex; gap: .6rem; align-items: center; justify-content: space-between;
+          flex-wrap: wrap; }
+  .uauto { display: flex; align-items: center; gap: .45rem; font-weight: 400;
+           margin: .6rem 0 0; font-size: .95rem; }
+  .umsg { margin: .5rem 0 0; font-size: .9rem; min-height: 1.2em; }
   @media (prefers-color-scheme: dark) {
     body { background: #16191d; color: #e6e8eb; }
     p.lede, .muted { color: #9aa2ab; }
     textarea { background: #12151a; border-color: #3a424c; }
     button.secondary { background: #2c323a; color: #e6e8eb; }
+    .ubox { background: #1e2227; border-color: #2c323a; }
   }
 </style>
 </head>
@@ -50,6 +58,15 @@
   <p class="lede">The raw <code>settings.env</code>. Changes are validated before
     saving and applied live where possible; <code>PORT</code> and
     <code>BIND_HOST</code> need a restart.</p>
+
+  <div class="ubox" id="update-box">
+    <div class="urow">
+      <div><strong>Updates</strong> &middot; <span id="u-status" class="muted">checking&hellip;</span></div>
+      <button id="u-apply" type="button" style="display:none">Update now</button>
+    </div>
+    <label class="uauto"><input type="checkbox" id="u-auto"> Automatically install updates on startup</label>
+    <p class="umsg" id="u-msg" role="status" aria-live="polite"></p>
+  </div>
 
   <textarea id="text" spellcheck="false" aria-label="settings.env contents"></textarea>
   <div class="bar">
@@ -100,9 +117,93 @@
         });
     }
 
+    // --- updates ------------------------------------------------------------
+    var uStatus = document.getElementById("u-status");
+    var uApply = document.getElementById("u-apply");
+    var uAuto = document.getElementById("u-auto");
+    var uMsg = document.getElementById("u-msg");
+
+    function loadUpdate() {
+      fetch("api/update", { cache: "no-store" })
+        .then(function (r) { return r.json(); })
+        .then(function (u) {
+          uAuto.checked = !!u.auto_update;
+          if (u.available && u.bundled) {
+            uStatus.innerHTML = "on v" + esc(u.current) +
+              " &mdash; <strong class='ok'>v" + esc(u.latest) + " available</strong>";
+            uApply.style.display = "";
+          } else if (u.available && !u.bundled) {
+            uApply.style.display = "none";
+            uStatus.innerHTML = "on v" + esc(u.current) + " &mdash; v" + esc(u.latest) +
+              " available. Running from source: <a href='" + esc(u.channel_url) +
+              "' target='_blank' rel='noopener'>get it here</a> or update with git.";
+          } else if (u.error) {
+            uApply.style.display = "none";
+            uStatus.innerHTML = "on v" + esc(u.current) +
+              " &mdash; <span class='muted'>couldn't check for updates</span>";
+          } else {
+            uApply.style.display = "none";
+            uStatus.innerHTML = "on v" + esc(u.current) + " &mdash; up to date";
+          }
+        })
+        .catch(function () { uStatus.textContent = "update status unavailable"; });
+    }
+
+    function pollBack(tag) {
+      var want = tag ? String(tag).replace(/^v/, "") : null;
+      var tries = 0;
+      var iv = setInterval(function () {
+        tries++;
+        fetch("api/update", { cache: "no-store" })
+          .then(function (r) { return r.json(); })
+          .then(function (u) {
+            if (!want || u.current === want) {
+              clearInterval(iv);
+              uMsg.innerHTML = "<span class='ok'>Updated to v" + esc(u.current) + ". Reloading&hellip;</span>";
+              setTimeout(function () { location.reload(); }, 900);
+            }
+          })
+          .catch(function () { /* server still restarting */ });
+        if (tries > 120) {  // ~4 min
+          clearInterval(iv);
+          uMsg.innerHTML = "<span class='muted'>Taking a while &mdash; reload this page once the tool is back.</span>";
+        }
+      }, 2000);
+    }
+
+    uApply.onclick = function () {
+      uApply.disabled = true;
+      uMsg.innerHTML = "<span class='muted'>Downloading and installing&hellip; the tool will restart and this page will reconnect.</span>";
+      fetch("api/update/apply", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
+        .then(function (res) {
+          if (!res.ok) {
+            uApply.disabled = false;
+            uMsg.innerHTML = "<span class='error'>" + esc(res.body.error || "update failed") + "</span>";
+            return;
+          }
+          pollBack(res.body.tag);
+        })
+        .catch(function () { pollBack(); });  // the service going down mid-request is expected
+    };
+
+    uAuto.onchange = function () {
+      var enabled = uAuto.checked;
+      fetch("api/update/auto", { method: "POST", headers: { "Content-Type": "application/json" },
+                                 body: JSON.stringify({ enabled: enabled }) })
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
+        .then(function (res) {
+          uMsg.innerHTML = res.ok
+            ? "<span class='ok'>Saved.</span>"
+            : "<span class='error'>" + esc((res.body && res.body.error) || "failed") + "</span>";
+        })
+        .catch(function () { uMsg.innerHTML = "<span class='error'>Could not reach the service.</span>"; });
+    };
+
     saveBtn.onclick = save;
     reloadBtn.onclick = load;
     load();
+    loadUpdate();
   })();
 </script>
 </body>

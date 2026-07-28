@@ -56,3 +56,20 @@ printf '%s\r\n' \
 ( cd "$BUILD" && python3 -m zipfile -c "$(basename "$ZIP")" "$NAME" )
 echo "Done: $ZIP"
 ls -lh "$ZIP" | awk '{print "  size: " $5}'
+
+# 5. Checksum -- a corruption check for the in-app updater and manual verification. Not an
+#    authenticity control (a release-controlling attacker edits it too); see the "signed
+#    releases" TODO. Format "digest  filename" so aoe2winloss.update parses it. Publish
+#    SHA256SUMS as a release asset alongside the zip.
+SUMS="$BUILD/SHA256SUMS"
+( cd "$BUILD" && python3 - "$(basename "$ZIP")" > "SHA256SUMS" <<'PY'
+import hashlib, sys
+name = sys.argv[1]
+h = hashlib.sha256()
+with open(name, "rb") as f:
+    for chunk in iter(lambda: f.read(1 << 16), b""):
+        h.update(chunk)
+print(f"{h.hexdigest()}  {name}")
+PY
+)
+echo "  sha256: $(cut -d' ' -f1 "$SUMS")  ($SUMS)"

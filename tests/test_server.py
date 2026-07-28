@@ -13,7 +13,7 @@ import urllib.request
 
 import pytest
 
-from aoe2winloss import api, config as cfgmod
+from aoe2winloss import api, config as cfgmod, selfupdate
 from aoe2winloss.config import Config, ConfigStore
 from aoe2winloss.runtime import Runtime
 from aoe2winloss.server import make_server
@@ -33,7 +33,7 @@ def _runtime(overlay_path, polled=True):
     cfg = Config(
         profile_id=PROFILE, port=0, poll_interval=60, bind_host="127.0.0.1",
         session_cutoff=0, session_gap_hours=5, overlay_file=str(overlay_path),
-        check_updates=False,
+        check_updates=False, auto_update=False,
     )
     state = SessionState(cfg.profile_id, cfg.session_cutoff, cfg.session_gap_hours * 3600)
     if polled:
@@ -312,6 +312,70 @@ def test_write_endpoint_rejects_cross_site(wserver):
 def test_config_page_rejects_non_loopback_host(wserver):
     status, _ = _req("GET", wserver["base"] + "/config", headers={"Host": "evil.example"})
     assert status == 403
+
+
+# --- update endpoints -----------------------------------------------------------
+
+def test_get_update_reports_status(monkeypatch, wserver):
+    monkeypatch.setattr(selfupdate, "check", lambda current, **kw: (None, None))
+    monkeypatch.setattr(selfupdate, "is_bundled", lambda: False)
+    status, body = _req("GET", wserver["base"] + "/api/update")
+    assert status == 200
+    payload = json.loads(body)
+    assert set(payload) == {"current", "latest", "available", "bundled",
+                            "auto_update", "channel_url", "error"}
+    assert payload["available"] is False and payload["bundled"] is False
+    assert payload["current"] and payload["auto_update"] is False
+
+
+def test_get_update_shows_available(monkeypatch, wserver):
+    info = {"tag": "v9.9.9", "asset_url": "http://x/win.zip", "size": 1,
+            "sha256": None, "html_url": "http://x/rel"}
+    monkeypatch.setattr(selfupdate, "check", lambda current, **kw: (info, None))
+    monkeypatch.setattr(selfupdate, "is_bundled", lambda: True)
+    status, body = _req("GET", wserver["base"] + "/api/update")
+    payload = json.loads(body)
+    assert status == 200 and payload["available"] is True
+    assert payload["latest"] == "v9.9.9" and payload["bundled"] is True
+
+
+def test_update_apply_rejects_non_bundled(monkeypatch, wserver):
+    monkeypatch.setattr(selfupdate, "is_bundled", lambda: False)
+    status, _ = _req("POST", wserver["base"] + "/api/update/apply", data={})
+    assert status == 400
+
+
+def test_update_apply_happy_path(monkeypatch, wserver):
+    info = {"tag": "v9.9.9", "asset_url": "http://x/win.zip", "size": 1, "sha256": None}
+    spawned = {}
+    monkeypatch.setattr(selfupdate, "is_bundled", lambda: True)
+    monkeypatch.setattr(selfupdate, "check", lambda current, **kw: (info, None))
+    monkeypatch.setattr(selfupdate, "download", lambda url, dest, *a, **k: dest)
+    monkeypatch.setattr(selfupdate, "verify", lambda *a, **k: None)
+    monkeypatch.setattr(selfupdate, "stage_and_spawn", lambda *a, **k: spawned.setdefault("args", a))
+    monkeypatch.setattr(selfupdate, "schedule_restart", lambda server, **k: None)  # don't kill the test server
+    status, body = _req("POST", wserver["base"] + "/api/update/apply", data={})
+    assert status == 200 and json.loads(body)["applying"] is True
+    assert "args" in spawned  # the detached updater was staged
+
+
+def test_update_apply_rejects_non_loopback_host(wserver):
+    status, _ = _req("POST", wserver["base"] + "/api/update/apply",
+                     headers={"Host": "evil.example"}, data={})
+    assert status == 403
+
+
+def test_update_apply_rejects_cross_site(wserver):
+    status, _ = _req("POST", wserver["base"] + "/api/update/apply",
+                     headers={"Sec-Fetch-Site": "cross-site"}, data={})
+    assert status == 403
+
+
+def test_update_auto_toggle_persists_and_applies(wserver):
+    status, body = _req("POST", wserver["base"] + "/api/update/auto", data={"enabled": True})
+    assert status == 200 and json.loads(body)["auto_update"] is True
+    assert "AUTO_UPDATE=true" in wserver["env"].read_text(encoding="utf-8")
+    assert wserver["runtime"].store.get().auto_update is True  # applied live
 
 
 @pytest.mark.parametrize("header, expected", [

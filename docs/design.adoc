@@ -237,6 +237,55 @@ any web page the streamer visits. Two guards protect it (both return 403):
 No auth/HTTPS: the surface is localhost-only and single-user by design. If it ever
 binds beyond loopback or grows multi-user, that assumption must be revisited.
 
+[[update-model]]
+== Update model -- notify, and in-app self-update
+
+Two layers, both opt-outable, driven off the GitHub *latest release*
+(<<gl-worldsedgelink>> is the game API; updates use `api.github.com`):
+
+Notify (`CHECK_UPDATES`, default on):: On startup a background thread compares
+  `__version__` to the latest release tag and logs a one-line notice. Never downloads
+  or changes anything (`aoe2winloss/update.py`).
+Self-update (in-app button, and `AUTO_UPDATE` on startup, default *off*):: Download the
+  release's Windows bundle, verify it, and *replace the whole install* (embeddable
+  runtime included), then relaunch. The `/config` page shows the status, an *Update now*
+  button, and the startup toggle; `POST /api/update/apply` performs it. `AUTO_UPDATE`
+  does the same automatically at startup, before serving.
+
+.Why an external process (the crux)
+While the app runs, the embeddable `python/` (python.exe + DLLs) is *locked* on Windows
+and cannot be overwritten by the app itself. So the swap is done by a *separate* process:
+`aoe2winloss/selfupdate.py` downloads + verifies, stages the stdlib-only
+`aoe2winloss/_apply_update.py` and a *temp copy of the runtime* to `%TEMP%`, launches it
+*detached*, then shuts the app down. The updater then waits for the app's PID to exit
+(locks release), overwrites the install, and relaunches the launcher. This also sidesteps
+the Windows `os.execv`/`.bat` restart quirks -- the old process simply exits and a fresh
+one is started.
+
+.Safety properties
+* *Verify before teardown:* nothing is shut down until a *known-good* zip is on disk
+  (valid zip, expected layout, embedded `__version__` matches the tag, optional SHA-256).
+  A bad download just aborts on the still-running current version.
+* *Non-purging overwrite:* the updater writes only the files the release ships and never
+  deletes -- so `settings.env` and any *custom overlays* survive automatically (they are
+  simply absent from the zip). `_apply_update.copy_over` also explicitly skips `settings.env`.
+  Trade-off: a file *removed* in a newer release lingers as a harmless orphan (see the
+  manifest-cleanup TODO).
+* *Backup + rollback:* every overwritten file is copied to a backup first; on any failure
+  the updater restores it. `settings.env` is never in the loop, so it is safe regardless.
+* *Bundled-only:* `selfupdate.is_bundled()` gates self-update to the Windows bundle
+  (embeddable runtime present, no `.git`). Source checkouts get notify-only; the button
+  links to the Releases page rather than unzipping over a git tree.
+* *Fail-safe / stream-safe:* triggered only by the button or opt-in startup -- never a
+  background timer mid-stream. Any failure leaves the current version running.
+
+.Threat model
+Self-update *auto-runs freshly downloaded code*, so the trust anchor is "GitHub release +
+the maintainer account + TLS". TLS stops third-party tampering in transit; the published
+SHA-256 is only a *corruption* check (a release-controlling attacker edits it too), *not*
+authenticity. Real authenticity would need a signature verified against a key the release
+does not contain -- tracked as the *signed releases* TODO (link:TODO.adoc[TODO.adoc]).
+
 [[arch-stack]]
 === Tech stack
 
@@ -341,6 +390,7 @@ SESSION_CUTOFF:: session boundary (<<session-model>>); blank = automatic (last s
 SESSION_GAP_HOURS:: for automatic mode, a break of at least this many hours counts as a session boundary (default 5)
 OVERLAY_FILE:: overlay HTML to serve (a filename in `overlay/`, or an absolute path); build your own per link:custom-overlays.adoc[custom-overlays.adoc]
 CHECK_UPDATES:: check GitHub for a newer release on startup and print a notice (`true`/`false`)
+AUTO_UPDATE:: on startup, download+install a newer release and relaunch (Windows bundle only; `true`/`false`, default `false`). Normally toggled from the `/config` page. See <<update-model>>
 
 Edits -- via the `/config` page or a text editor -- take effect live, except `PORT` and
 `BIND_HOST`, which need a restart (see <<config-ui>>).

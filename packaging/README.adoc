@@ -30,9 +30,14 @@ and copying only* -- nothing is compiled -- so it runs on any OS.
 bash packaging/build-windows-bundle.sh
 ----
 +
-Output: `build/aoe2-winloss-win-vX.Y.Z.zip`. `build/` is git-ignored -- the artifact is
-never committed; it is uploaded to the Release instead. Override the Python with
-`PY_EMBED_VERSION=3.12.7` (default) if needed; the bundle is *Windows amd64 only*.
+Output: `build/aoe2-winloss-win-vX.Y.Z.zip` and `build/SHA256SUMS`. `build/` is git-ignored
+-- the artifacts are never committed; they are uploaded to the Release instead. Override the
+Python with `PY_EMBED_VERSION=3.12.7` (default) if needed; the bundle is *Windows amd64 only*.
++
+The `SHA256SUMS` file is what the *in-app updater* fetches to corruption-check a download
+before applying it (see link:../docs/design.adoc#update-model[design.adoc -- Update model]).
+Publish it as a release asset. It is *not* an authenticity control -- anyone who can replace
+the zip can replace the checksum too; real signing is a tracked TODO.
 . *Commit & push* the version bump (and any release changes):
 +
 [source]
@@ -50,13 +55,16 @@ git push origin vX.Y.Z
 +
 [source]
 ----
-gh release create vX.Y.Z build/aoe2-winloss-win-vX.Y.Z.zip \
+gh release create vX.Y.Z \
+  build/aoe2-winloss-win-vX.Y.Z.zip build/SHA256SUMS \
   --title "aoe2-winloss vX.Y.Z" \
   --notes "Windows, no install: unzip anywhere and double-click 'Start AoE2 Counter.bat'."
 ----
 +
 or, in the web UI: *Releases -> Draft a new release -> choose tag `vX.Y.Z` ->* add
-title/notes *->* drag in `build/aoe2-winloss-win-vX.Y.Z.zip` *-> Publish*.
+title/notes *->* drag in `build/aoe2-winloss-win-vX.Y.Z.zip` and `build/SHA256SUMS`
+*-> Publish*. The `SHA256SUMS` asset lets the in-app updater corruption-check a download;
+omit it and the updater simply skips that check.
 
 == Notes
 

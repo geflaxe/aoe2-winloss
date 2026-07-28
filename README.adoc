@@ -76,9 +76,14 @@ Open `http://127.0.0.1:8777/config` in your browser at any time to change settin
 
 == Updating
 
-Download the newer `...zip` from *Releases* and unzip it *over* your existing folder.
-Your settings and any custom looks are kept, and new options are added automatically.
-The tool also shows a one-line note on startup when a new version is available.
+Easiest: open `http://127.0.0.1:8777/config` and, when a new version is available, click
+*Update now* -- it downloads and installs the update and restarts for you. You can also tick
+*Automatically install updates on startup* there (off by default). Your settings and any
+custom looks are always kept.
+
+Prefer to do it by hand? Download the newer `...zip` from *Releases* and unzip it *over*
+your existing folder -- same result. The tool also shows a one-line note on startup when a
+new version is available.
 
 == Good to know
 

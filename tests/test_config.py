@@ -84,6 +84,13 @@ def test_check_updates_boolean_parsing():
     assert config.build_config(configured(CHECK_UPDATES="0")).check_updates is False
 
 
+def test_auto_update_boolean_parsing():
+    # Ships false in the template; an explicit true/false must both round-trip.
+    assert config.build_config(configured()).auto_update is False
+    assert config.build_config(configured(AUTO_UPDATE="true")).auto_update is True
+    assert config.build_config(configured(AUTO_UPDATE="false")).auto_update is False
+
+
 def test_parse_env_handles_export_and_inline_comments():
     text = "\n".join([
         "# a full-line comment",
