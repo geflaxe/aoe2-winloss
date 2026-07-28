@@ -25,6 +25,10 @@ class Runtime:
         # Set to wake the poll loop early (e.g. right after a config change), so a
         # fresh profile id is polled promptly instead of after the full interval.
         self.poke_event = threading.Event()
+        # Set when the service is shutting down to be restarted by the staged updater
+        # (self-update), so the CLI can exit with RESTART_EXIT_CODE and the launcher
+        # closes its window instead of pausing.
+        self.updating = threading.Event()
 
     def reload(self):
         """Re-read the config file and apply what can change live.

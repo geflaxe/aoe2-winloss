@@ -36,6 +36,11 @@ from . import update
 BUNDLE_TOP = "aoe2-winloss"
 _MAX_DOWNLOAD = 250 * 1024 * 1024  # sanity cap; the bundle is ~11 MB today
 
+# Process exit code the app returns when it is quitting *to be restarted by the staged
+# updater* (not a normal stop). The Windows launcher checks it and closes its console
+# instead of pausing, so the old window doesn't linger while the updater relaunches.
+RESTART_EXIT_CODE = 42
+
 
 class UpdateError(Exception):
     """A self-update step failed (download, verify, or apply). Message is user-facing."""

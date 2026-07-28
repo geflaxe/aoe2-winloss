@@ -372,6 +372,7 @@ def test_update_apply_happy_path(monkeypatch, wserver):
     status, body = _req("POST", wserver["base"] + "/api/update/apply", data={})
     assert status == 200 and json.loads(body)["applying"] is True
     assert "args" in spawned  # the detached updater was staged
+    assert wserver["runtime"].updating.is_set()  # -> CLI exits with RESTART_EXIT_CODE
 
 
 def test_update_apply_rejects_non_loopback_host(wserver):

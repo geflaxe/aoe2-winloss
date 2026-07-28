@@ -64,7 +64,7 @@
     <div class="urow">
       <div><strong>Updates</strong> &middot; <span id="u-status" class="muted">checking&hellip;</span></div>
       <div class="ubtns">
-        <button id="u-check" class="secondary" type="button" title="Check for updates now">&#8635; Check</button>
+        <button id="u-check" class="secondary" type="button">Check for updates</button>
         <button id="u-apply" type="button" style="display:none">Update now</button>
       </div>
     </div>
@@ -128,6 +128,10 @@
     var uAuto = document.getElementById("u-auto");
     var uMsg = document.getElementById("u-msg");
 
+    // Normalise a version/tag to a single "vX.Y.Z" label: __version__ is bare ("0.3.1")
+    // while a release tag carries its own "v" -- prepend exactly one.
+    function vlabel(s) { return "v" + String(s).replace(/^v/i, ""); }
+
     function loadUpdate(force) {
       if (force) { uStatus.textContent = "checking…"; uCheck.disabled = true; }
       fetch("api/update" + (force ? "?force=1" : ""), { cache: "no-store" })
@@ -136,21 +140,21 @@
           if (force) uCheck.disabled = false;
           uAuto.checked = !!u.auto_update;
           if (u.available && u.bundled) {
-            uStatus.innerHTML = "on v" + esc(u.current) +
-              " &mdash; <strong class='ok'>v" + esc(u.latest) + " available</strong>";
+            uStatus.innerHTML = "on " + esc(vlabel(u.current)) +
+              " &mdash; <strong class='ok'>" + esc(vlabel(u.latest)) + " available</strong>";
             uApply.style.display = "";
           } else if (u.available && !u.bundled) {
             uApply.style.display = "none";
-            uStatus.innerHTML = "on v" + esc(u.current) + " &mdash; v" + esc(u.latest) +
+            uStatus.innerHTML = "on " + esc(vlabel(u.current)) + " &mdash; " + esc(vlabel(u.latest)) +
               " available. Running from source: <a href='" + esc(u.channel_url) +
               "' target='_blank' rel='noopener'>get it here</a> or update with git.";
           } else if (u.error) {
             uApply.style.display = "none";
-            uStatus.innerHTML = "on v" + esc(u.current) +
+            uStatus.innerHTML = "on " + esc(vlabel(u.current)) +
               " &mdash; <span class='muted'>couldn't check for updates</span>";
           } else {
             uApply.style.display = "none";
-            uStatus.innerHTML = "on v" + esc(u.current) + " &mdash; up to date";
+            uStatus.innerHTML = "on " + esc(vlabel(u.current)) + " &mdash; up to date";
           }
         })
         .catch(function () {
@@ -171,7 +175,7 @@
           .then(function (u) {
             if (!want || u.current === want) {
               clearInterval(iv);
-              uMsg.innerHTML = "<span class='ok'>Updated to v" + esc(u.current) + ". Reloading&hellip;</span>";
+              uMsg.innerHTML = "<span class='ok'>Updated to " + esc(vlabel(u.current)) + ". Reloading&hellip;</span>";
               setTimeout(function () { location.reload(); }, 900);
             }
           })
@@ -205,9 +209,12 @@
                                  body: JSON.stringify({ enabled: enabled }) })
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
         .then(function (res) {
-          uMsg.innerHTML = res.ok
-            ? "<span class='ok'>Saved.</span>"
-            : "<span class='error'>" + esc((res.body && res.body.error) || "failed") + "</span>";
+          if (res.ok) {
+            uMsg.innerHTML = "<span class='ok'>Saved.</span>";
+            load();  // the write changed settings.env on disk -> refresh the raw editor
+          } else {
+            uMsg.innerHTML = "<span class='error'>" + esc((res.body && res.body.error) || "failed") + "</span>";
+          }
         })
         .catch(function () { uMsg.innerHTML = "<span class='error'>Could not reach the service.</span>"; });
     };

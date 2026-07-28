@@ -42,11 +42,14 @@ cp "$ROOT/aoe2-winloss" "$ROOT/settings.example.env" "$ROOT/LICENSE" "$ROOT/READ
 find "$DIST" -name '__pycache__' -type d -prune -exec rm -rf {} +
 find "$DIST" -name '*.pyc' -delete
 
-# 3. Double-click launcher (CRLF line endings for Windows)
+# 3. Double-click launcher (CRLF line endings for Windows). Exit code 42 (RESTART_EXIT_CODE)
+#    means "quitting to be restarted by the updater" -> close the window instead of pausing,
+#    so the old console does not linger while the updater relaunches a fresh one.
 printf '%s\r\n' \
   '@echo off' \
   'cd /d "%~dp0"' \
   '"%~dp0python\python.exe" "%~dp0aoe2-winloss"' \
+  'if %errorlevel% equ 42 exit' \
   'echo.' \
   'echo aoe2-winloss stopped. You can close this window.' \
   'pause' \

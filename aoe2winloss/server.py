@@ -349,6 +349,7 @@ def make_handler(runtime):
             except Exception as exc:  # noqa: BLE001 -- surface any failure, keep running
                 return self._send_json(502, {"error": f"update failed: {exc}"})
             self._send_json(200, {"ok": True, "applying": True, "tag": info["tag"]})
+            runtime.updating.set()  # -> CLI exits with RESTART_EXIT_CODE (launcher closes)
             selfupdate.schedule_restart(self.server)  # exit so the updater can proceed
 
         def _post_update_auto(self, body):

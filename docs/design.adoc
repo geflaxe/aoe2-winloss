@@ -260,7 +260,9 @@ and cannot be overwritten by the app itself. So the swap is done by a *separate*
 *detached*, then shuts the app down. The updater then waits for the app's PID to exit
 (locks release), overwrites the install, and relaunches the launcher. This also sidesteps
 the Windows `os.execv`/`.bat` restart quirks -- the old process simply exits and a fresh
-one is started.
+one is started. The CLI exits with a distinct code (`selfupdate.RESTART_EXIT_CODE`) when
+quitting for an update, which the bundle launcher checks so its console *closes* instead of
+pausing -- the old window does not linger while the updater relaunches.
 
 .Safety properties
 * *Verify before teardown:* nothing is shut down until a *known-good* zip is on disk

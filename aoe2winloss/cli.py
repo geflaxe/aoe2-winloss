@@ -140,7 +140,10 @@ def run(runtime, log, open_browser):
         runtime.poke_event.set()  # wake the poller so it exits promptly
         server.shutdown()
         server.server_close()
-    return 0
+    # A self-update (the /config "Update now" button) shuts the server down to restart on
+    # the new version: signal that with a distinct exit code so the launcher closes rather
+    # than pausing while the staged updater relaunches.
+    return selfupdate.RESTART_EXIT_CODE if runtime.updating.is_set() else 0
 
 
 def build_parser():
@@ -184,7 +187,9 @@ def main(argv=None):
         log.error(f"bad config in {args.env}: {exc}")
         return 2
     if cfg.auto_update and _maybe_auto_update(log):
-        return 0  # the staged updater will overwrite the install and relaunch the new version
+        # The staged updater will overwrite the install and relaunch; exit with the
+        # restart code so the launcher closes its window instead of pausing.
+        return selfupdate.RESTART_EXIT_CODE
     store = ConfigStore(cfg, args.env)
     state = SessionState(cfg.profile_id, cfg.session_cutoff, cfg.session_gap_hours * 3600)
     runtime = Runtime(store, state, log)
