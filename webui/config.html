@@ -40,6 +40,7 @@
           margin-bottom: 1.1rem; background: #fff; }
   .urow { display: flex; gap: .6rem; align-items: center; justify-content: space-between;
           flex-wrap: wrap; }
+  .ubtns { display: flex; gap: .5rem; align-items: center; }
   .uauto { display: flex; align-items: center; gap: .45rem; font-weight: 400;
            margin: .6rem 0 0; font-size: .95rem; }
   .umsg { margin: .5rem 0 0; font-size: .9rem; min-height: 1.2em; }
@@ -62,7 +63,10 @@
   <div class="ubox" id="update-box">
     <div class="urow">
       <div><strong>Updates</strong> &middot; <span id="u-status" class="muted">checking&hellip;</span></div>
-      <button id="u-apply" type="button" style="display:none">Update now</button>
+      <div class="ubtns">
+        <button id="u-check" class="secondary" type="button" title="Check for updates now">&#8635; Check</button>
+        <button id="u-apply" type="button" style="display:none">Update now</button>
+      </div>
     </div>
     <label class="uauto"><input type="checkbox" id="u-auto"> Automatically install updates on startup</label>
     <p class="umsg" id="u-msg" role="status" aria-live="polite"></p>
@@ -119,14 +123,17 @@
 
     // --- updates ------------------------------------------------------------
     var uStatus = document.getElementById("u-status");
+    var uCheck = document.getElementById("u-check");
     var uApply = document.getElementById("u-apply");
     var uAuto = document.getElementById("u-auto");
     var uMsg = document.getElementById("u-msg");
 
-    function loadUpdate() {
-      fetch("api/update", { cache: "no-store" })
+    function loadUpdate(force) {
+      if (force) { uStatus.textContent = "checking…"; uCheck.disabled = true; }
+      fetch("api/update" + (force ? "?force=1" : ""), { cache: "no-store" })
         .then(function (r) { return r.json(); })
         .then(function (u) {
+          if (force) uCheck.disabled = false;
           uAuto.checked = !!u.auto_update;
           if (u.available && u.bundled) {
             uStatus.innerHTML = "on v" + esc(u.current) +
@@ -146,8 +153,13 @@
             uStatus.innerHTML = "on v" + esc(u.current) + " &mdash; up to date";
           }
         })
-        .catch(function () { uStatus.textContent = "update status unavailable"; });
+        .catch(function () {
+          if (force) uCheck.disabled = false;
+          uStatus.textContent = "update status unavailable";
+        });
     }
+
+    uCheck.onclick = function () { uMsg.innerHTML = ""; loadUpdate(true); };
 
     function pollBack(tag) {
       var want = tag ? String(tag).replace(/^v/, "") : null;

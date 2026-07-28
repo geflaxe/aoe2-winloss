@@ -309,9 +309,13 @@ def make_handler(runtime):
 
         # --- update controls --------------------------------------------------
         def _get_update(self):
-            """Report update status for the /config page (see schema/update.schema.json)."""
+            """Report update status for the /config page (see schema/update.schema.json).
+
+            ``?force=1`` bypasses the check cache -- the page's "Check now" button uses it.
+            """
             cfg = runtime.store.get()
-            info, err = selfupdate.check(__version__)
+            force = bool(parse_qs(urlparse(self.path).query).get("force"))
+            info, err = selfupdate.check(__version__, force=force)
             channel = (info or {}).get("html_url") \
                 or f"https://github.com/{update.GITHUB_REPO}/releases"
             self._send_json(200, {

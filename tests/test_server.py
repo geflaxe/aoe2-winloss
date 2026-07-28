@@ -328,6 +328,21 @@ def test_get_update_reports_status(monkeypatch, wserver):
     assert payload["current"] and payload["auto_update"] is False
 
 
+def test_get_update_force_bypasses_cache(monkeypatch, wserver):
+    seen = {}
+
+    def fake_check(current, **kw):
+        seen["force"] = kw.get("force")
+        return (None, None)
+
+    monkeypatch.setattr(selfupdate, "check", fake_check)
+    monkeypatch.setattr(selfupdate, "is_bundled", lambda: False)
+    _req("GET", wserver["base"] + "/api/update?force=1")
+    assert seen["force"] is True
+    _req("GET", wserver["base"] + "/api/update")
+    assert seen["force"] is False
+
+
 def test_get_update_shows_available(monkeypatch, wserver):
     info = {"tag": "v9.9.9", "asset_url": "http://x/win.zip", "size": 1,
             "sha256": None, "html_url": "http://x/rel"}
