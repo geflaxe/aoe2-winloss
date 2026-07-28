@@ -48,7 +48,8 @@ copy the *Relic ID shown on the page* -- *not* the number in the web address
 
 . Add a *Browser* source.
 . Set the *URL* to `http://127.0.0.1:8777/`.
-. Set the *size* to fit the counter (about 700 x 120 for the default look).
+. Set the *size* to fit the counter (start around 640 x 100 and resize until the bar
+  fits snugly -- the bundled looks differ a little in size).
 . Drag it where you want it in your layout.
 
 It shows your *ranked* wins/losses for the session and resets when you restart the tool.

@@ -48,14 +48,14 @@ def test_config_store_reload_reports_changed_keys(tmp_path):
     env.write_text(env.read_text().replace("AOE2_PROFILE_ID=",
                                            "AOE2_PROFILE_ID=199325"), encoding="utf-8")
     store = config.ConfigStore(config.build_config(config.load_env_file(env)), env)
-    assert store.get().overlay_file == "overlay.html"
-    # Change one key on disk and reload: only that key is reported changed.
-    env.write_text(env.read_text().replace("OVERLAY_FILE=overlay.html",
-                                           "OVERLAY_FILE=retro.html"), encoding="utf-8")
-    new, changed = store.reload()
-    assert new.overlay_file == "retro.html"
-    assert changed == ["overlay_file"]
     assert store.get().overlay_file == "retro.html"
+    # Change one key on disk and reload: only that key is reported changed.
+    env.write_text(env.read_text().replace("OVERLAY_FILE=retro.html",
+                                           "OVERLAY_FILE=overlay.html"), encoding="utf-8")
+    new, changed = store.reload()
+    assert new.overlay_file == "overlay.html"
+    assert changed == ["overlay_file"]
+    assert store.get().overlay_file == "overlay.html"
 
 
 def test_missing_key_raises():

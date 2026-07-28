@@ -105,7 +105,7 @@ overlay is just a URL a Browser source points at.
 
 | link:https://obsproject.com/[OBS Studio] / link:https://streamlabs.com/[Streamlabs Desktop]
 | GPL-2.0 (OBS)
-| Hosts the *Browser source* that loads the overlay. Its embedded browser (CEF/Chromium) renders `overlay/overlay.html`.
+| Hosts the *Browser source* that loads the overlay. Its embedded browser (CEF/Chromium) renders the served overlay HTML (`overlay/retro.html` by default).
 |===
 
 == Documentation-referenced lookup aids

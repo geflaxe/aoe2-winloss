@@ -4,8 +4,9 @@ How to build an alternative overlay HTML (for a human or an agent). The service
 can serve *any* overlay file you point it at -- this document is the contract it
 must satisfy plus the OBS/Streamlabs steps to display it.
 
-The bundled link:../overlay/overlay.html[overlay/overlay.html] is a reference
-implementation; copy it as a starting point.
+Two overlays ship: link:../overlay/retro.html[overlay/retro.html] (the default look,
+pixel/arcade) and link:../overlay/overlay.html[overlay/overlay.html], a clean/classic
+reference implementation. Copy either as a starting point.
 
 == How the service serves an overlay
 
