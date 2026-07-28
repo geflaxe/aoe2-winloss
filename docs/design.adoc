@@ -26,11 +26,14 @@ config by hand, flags, internals -- belongs *here*, not there.
 == Goal
 
 A live on-stream counter -- e.g. `W 4 - L 2 . +48` -- that tracks games *won and
-lost during the current streaming session* and resets each stream.
+lost during the current streaming session*.
 
 .Constraints & preferences
 * Runs alongside OBS (or a fork such as Streamlabs Desktop).
-* "Session" = since stream start; a reset must be trivial (restart, later a hotkey).
+* "Session" = your most recent run of games. Detected automatically from the match
+  history (games since your last long break) so the overlay is never empty on startup;
+  the streamer can consciously *start fresh* or *recover* the last session. See
+  <<session-model>>.
 * Automation is welcome, but must degrade gracefully for game modes the data
   source does not cover (custom lobbies, campaigns).
 
@@ -77,7 +80,7 @@ serves both the overlay and any future chat commands, so the two can never disag
 
 .Components (all run on the streamer's PC)
 * *Local service* (Python) -- polls the official API, holds session state
-  (baseline + running W/L + ELO delta), serves the current values over a small
+  (cutoff + running W/L + ELO delta), serves the current values over a small
   *local HTTP endpoint*, and later listens to Twitch chat for commands.
 * *Overlay* -- a local HTML/CSS/JS page added to OBS as a *Browser source*; it
   *pulls* the current values from the service's HTTP endpoint (a Browser source
@@ -100,9 +103,11 @@ Update model:: *pull on both hops* -- the service polls the game API (the API
   floor is the API poll.
 
 .Data flow
-. On start, the service snapshots the currently-known matches -> the *session baseline*.
-. Every poll interval it *pulls* recent matches from the API, counts ranked results
-  not in the baseline, and updates session W/L, ELO delta, streak and win rate.
+. The session has a *cutoff* (a timestamp): ranked games finishing after it count.
+  Automatic mode (the default) derives the cutoff from the history each poll -- the
+  start of your most recent session (see <<session-model>>).
+. Every poll interval the service *pulls* recent matches from the API, counts ranked
+  results after the cutoff, and updates session W/L, ELO delta, streak and win rate.
 . The overlay *pulls* the current values from the local HTTP endpoint every ~1-2 s
   and renders them.
 
@@ -151,13 +156,36 @@ human-facing provenance record. Abbreviations are the overlay labels.
 |===
 
 .Nuances
-* *Session-scoped:* W, L, ELO delta, WR and STRK count only games since the session
-  baseline. `currentRating` is *not* session-scoped -- it is read from the latest
-  ranked match regardless of baseline, so an MMR can show before the first game of a
-  session.
+* *Session-scoped:* W, L, ELO delta, WR and STRK count only games after the session
+  cutoff (<<session-model>>). `currentRating` is *not* session-scoped -- it is read from
+  the latest ranked match regardless of cutoff, so an MMR can show before the first game
+  of a session. `session_started` is the cutoff time (null when counting all recent
+  games, or before the first poll).
 * *Ladder mixing:* `currentRating` reflects whichever ladder was played most recently
   (1v1 vs team), so it can hop between ladders across sessions. A future slice may
   pin it to a chosen leaderboard.
+
+[[session-model]]
+=== Session model -- cutoff, automatic detection, reset & recover
+
+The session is defined by a single *cutoff* (epoch seconds); ranked games finishing
+strictly after it count. This one value -- persisted as `SESSION_CUTOFF` -- is the
+whole state, so the session survives restarts for free and the runtime just filters by
+time each poll (no frozen baseline set).
+
+* *Automatic* (cutoff blank/`None`, the default): the cutoff is derived from the match
+  history on every poll -- the start of the *most recent session*, i.e. the games after
+  the last gap of at least `SESSION_GAP_HOURS` (default 5h). This is why the overlay
+  shows your last session on startup instead of nothing, and why an accidental restart
+  mid-stream does not lose the count. With no such gap it counts all recent games.
+* *Frozen* (cutoff = a timestamp): a conscious choice. *Start fresh* writes `now`;
+  *manual* writes a timestamp picked on the timeline (<<config-ui>>).
+* *Recover* clears the cutoff back to automatic -- undoing a reset shows the last
+  session again.
+
+Writes go through the config store like any other setting (atomic write + live reload),
+so a change re-counts from the last poll's matches immediately. `core.reduce_session`
+takes the cutoff; `core.session_cutoff_last_session` does the gap detection.
 
 [[roadmap]]
 == Roadmap
@@ -183,14 +211,19 @@ web UI from the same localhost origin as the overlay:
   opens the browser; `--no-browser` suppresses it). The live config file is
   `settings.env` (renamed from a leading-dot `.env`, awkward to create/edit on Windows).
 * `GET /config` -- a raw `settings.env` editor, validated before it is written.
+* `GET /session` -- session control: live W/L, *Start fresh* / *Recover*, and a
+  *timeline* to pick a cutoff by dragging (marks per ranked game, dashed session-break
+  lines, snap-to-break, live count). Backed by `GET /api/session` (mode + stats),
+  `GET /api/matches` (proxied recent ranked games for the timeline), and
+  `POST /api/session/{reset,recover,cutoff}` (write `SESSION_CUTOFF`). See <<session-model>>.
 * `GET /api/avatar?steam_id=<id64>` -- proxies a player's *Steam avatar* image so the
   setup page can show it without itself making a third-party request (the webui pages
   stay same-origin; the server does the outbound fetch, see <<profile-sources>>).
   Best-effort -- a failure just omits the picture.
 * Writes are applied *live* via a shared config store: overlay file, poll interval,
-  profile id and baseline take effect without a restart (changing profile/baseline
-  restarts the session); only `PORT`/`BIND_HOST` need a restart (a bound socket can't
-  move). Config files are written atomically (temp + replace).
+  profile id and session cutoff take effect without a restart (changing the profile or
+  cutoff re-counts the session at once); only `PORT`/`BIND_HOST` need a restart (a bound
+  socket can't move). Config files are written atomically (temp + replace).
 
 .Threat model
 The config pages are the first *write* surface, and a localhost port is reachable by
@@ -304,7 +337,8 @@ AOE2_PROFILE_ID:: your AoE2 (Relic) profile id; blank means "not configured" and
 PORT:: local port for the overlay and the config UI (default 8777)
 POLL_INTERVAL_SECONDS:: API poll cadence in seconds (default 60)
 BIND_HOST:: bind address (default 127.0.0.1, localhost only)
-SESSION_BASELINE:: `now` (count games after start) or `last:<N>` (count the last N ranked games -- handy for testing)
+SESSION_CUTOFF:: session boundary (<<session-model>>); blank = automatic (last session), or a UTC ISO-8601 / epoch timestamp to freeze it. Normally set via the `/session` page, not by hand
+SESSION_GAP_HOURS:: for automatic mode, a break of at least this many hours counts as a session boundary (default 5)
 OVERLAY_FILE:: overlay HTML to serve (a filename in `overlay/`, or an absolute path); build your own per link:custom-overlays.adoc[custom-overlays.adoc]
 CHECK_UPDATES:: check GitHub for a newer release on startup and print a notice (`true`/`false`)
 

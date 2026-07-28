@@ -14,11 +14,12 @@ See ../DESIGN.adoc (Control UI + threat model).
 from __future__ import annotations
 
 import json
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, api, config, resolve
+from . import __version__, api, config, core, resolve
 
 # Bundled overlays and the web-UI pages (setup/config). Distinct dirs: overlays are
 # stream graphics, webui pages are app control surfaces.
@@ -118,7 +119,8 @@ def make_handler(runtime):
             elif path == "/state":
                 self._send(200, json.dumps(runtime.state.snapshot()).encode("utf-8"),
                            "application/json; charset=utf-8")
-            elif path in ("/setup", "/config", "/api/settings-raw", "/api/avatar"):
+            elif path in ("/setup", "/config", "/session", "/api/settings-raw",
+                          "/api/avatar", "/api/session", "/api/matches"):
                 # Config surface: loopback-only (do not reveal or serve to a rebind).
                 if not self._host_ok():
                     return self._deny()
@@ -126,8 +128,14 @@ def make_handler(runtime):
                     self._serve_page("setup.html")
                 elif path == "/config":
                     self._serve_page("config.html")
+                elif path == "/session":
+                    self._serve_page("session.html")
                 elif path == "/api/avatar":
                     self._get_avatar()
+                elif path == "/api/session":
+                    self._send_json(200, self._session_payload())
+                elif path == "/api/matches":
+                    self._get_matches()
                 else:
                     self._get_settings_raw()
             else:
@@ -135,19 +143,22 @@ def make_handler(runtime):
 
         def do_POST(self):
             path = self.path.split("?", 1)[0].rstrip("/")
-            if path not in ("/api/lookup", "/api/setup", "/api/settings-raw"):
+            writers = {
+                "/api/lookup": self._post_lookup,
+                "/api/setup": self._post_setup,
+                "/api/settings-raw": self._post_settings_raw,
+                "/api/session/reset": self._post_session_reset,
+                "/api/session/recover": self._post_session_recover,
+                "/api/session/cutoff": self._post_session_cutoff,
+            }
+            if path not in writers:
                 return self._send(404, b"not found", "text/plain; charset=utf-8")
             if not self._host_ok() or not self._csrf_ok():
                 return self._deny()
             body = self._read_json_body()
             if body is None:
                 return self._send_json(400, {"error": "invalid JSON body"})
-            if path == "/api/lookup":
-                self._post_lookup(body)
-            elif path == "/api/setup":
-                self._post_setup(body)
-            else:
-                self._post_settings_raw(body)
+            writers[path](body)
 
         # --- endpoint handlers ------------------------------------------------
         def _post_lookup(self, body):
@@ -216,6 +227,76 @@ def make_handler(runtime):
                 return self._send_json(400, {"error": f"invalid config: {exc}"})
             _, _, restart_keys = runtime.reload()
             self._send_json(200, {"ok": True, "restart_keys": restart_keys})
+
+        # --- session controls -------------------------------------------------
+        def _session_payload(self):
+            """Current session: mode (auto vs frozen cutoff), the gap, and live stats."""
+            cfg = runtime.store.get()
+            snap = runtime.state.snapshot()
+            auto = cfg.session_cutoff is None
+            return {
+                "auto": auto,
+                "cutoff": None if auto else config.format_cutoff(cfg.session_cutoff),
+                "gap_hours": cfg.session_gap_hours,
+                "wins": snap["wins"], "losses": snap["losses"],
+                "winRate": snap["winRate"], "streak": snap["streak"],
+                "eloDelta": snap["eloDelta"], "currentRating": snap["currentRating"],
+                "session_started": snap["session_started"],
+                "api_ok": snap["api_ok"], "profile_id": snap["profile_id"],
+            }
+
+        def _get_matches(self):
+            """Recent ranked matches (proxied) for the timeline: time, outcome, rating."""
+            cfg = runtime.store.get()
+            if not cfg.is_configured:
+                return self._send_json(200, {"matches": [], "gap_hours": cfg.session_gap_hours,
+                                             "cutoff": None})
+            try:
+                raw = api.fetch_recent_matches(cfg.profile_id)
+            except api.ApiError as exc:
+                return self._send_json(502, {"error": f"could not load matches: {exc}"})
+            out = []
+            for match in core.ranked_results(raw, cfg.profile_id):
+                member = core.member_for(match, cfg.profile_id)
+                out.append({
+                    "id": core.match_id(match),
+                    "completiontime": match.get("completiontime"),
+                    "outcome": core.classify(member),        # 'win' / 'loss'
+                    "rating": member.get("newrating"),
+                    "delta": core.elo_delta(member),
+                })
+            out.sort(key=lambda row: row["completiontime"] or 0)
+            self._send_json(200, {
+                "matches": out, "gap_hours": cfg.session_gap_hours,
+                "cutoff": self._session_payload()["cutoff"],
+            })
+
+        def _write_cutoff(self, value_str):
+            """Persist SESSION_CUTOFF (''=auto) and apply it live, then echo the session."""
+            config.update_env_values(runtime.store.env_path, {"SESSION_CUTOFF": value_str})
+            try:
+                runtime.reload()
+            except (ValueError, KeyError) as exc:
+                return self._send_json(400, {"error": f"config invalid after save: {exc}"})
+            self._send_json(200, self._session_payload())
+
+        def _post_session_reset(self, body):
+            # Start fresh: freeze the cutoff at now -> a new session begins here.
+            self._write_cutoff(config.format_cutoff(int(time.time())))
+
+        def _post_session_recover(self, body):
+            # Recover: back to automatic (blank) -> show the last detected session again.
+            self._write_cutoff("")
+
+        def _post_session_cutoff(self, body):
+            # Manual pick (timeline): a cutoff (ISO or epoch), or null/empty for automatic.
+            value = body.get("cutoff")
+            if value in (None, ""):
+                return self._write_cutoff("")
+            epoch = config.parse_cutoff(str(value))
+            if epoch is None:
+                return self._send_json(400, {"error": "invalid cutoff"})
+            self._write_cutoff(config.format_cutoff(epoch))
 
         def log_message(self, *args):
             # Silence the default per-request stderr access log; the poller logs instead.

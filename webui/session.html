@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>aoe2-winloss &mdash; session</title>
+<!-- Self-contained control page (no external requests). Match data + writes are
+     proxied by the local server; the timeline picks the session cutoff. -->
+<style>
+  :root { color-scheme: light dark; --bg:#f4f5f7; --fg:#1c2024; --muted:#5b636b;
+          --card:#fff; --border:#dfe3e6; --accent:#2f6feb; --win:#0a8a43; --loss:#c4362f;
+          --track:#e6e8eb; --counted:rgba(47,111,235,.14); }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#16191d; --fg:#e6e8eb; --muted:#9aa2ab; --card:#1e2227; --border:#2c323a;
+            --win:#4ac57e; --loss:#e06c5c; --track:#2c323a; --counted:rgba(90,150,255,.20); }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:2rem 1rem; font:16px/1.5 system-ui,"Segoe UI",Arial,sans-serif;
+         background:var(--bg); color:var(--fg); display:flex; justify-content:center; }
+  main { width:100%; max-width:52rem; }
+  h1 { font-size:1.5rem; margin:0 0 .25rem; }
+  p.lede { margin:0 0 1.25rem; color:var(--muted); }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px;
+          padding:1.1rem 1.25rem; margin-bottom:1.25rem; }
+  .score { display:flex; flex-wrap:wrap; gap:1.2rem; align-items:baseline; font-size:1.1rem; }
+  .score b { font-size:1.5rem; }
+  .win { color:var(--win); } .loss { color:var(--loss); }
+  .mode { color:var(--muted); font-size:.95rem; margin:.5rem 0 0; }
+  .bar { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; margin-top:.9rem; }
+  button { padding:.55rem 1rem; font-size:1rem; font-weight:600; cursor:pointer; border:0;
+           border-radius:8px; background:var(--accent); color:#fff; }
+  button.secondary { background:var(--track); color:var(--fg); }
+  button:disabled { opacity:.55; cursor:default; }
+  .ranges button { padding:.35rem .7rem; font-size:.9rem; font-weight:600; }
+  .ranges button[aria-pressed=true] { background:var(--accent); color:#fff; }
+  .ranges button[aria-pressed=false] { background:var(--track); color:var(--fg); }
+  svg { width:100%; height:132px; touch-action:none; user-select:none; display:block; }
+  .tl-track { fill:var(--track); }
+  .tl-counted { fill:var(--counted); }
+  .tl-gap { stroke:var(--muted); stroke-width:1.5; stroke-dasharray:3 3; opacity:.7; }
+  .tl-handle { stroke:var(--accent); stroke-width:2.5; cursor:ew-resize; }
+  .tl-grip { fill:var(--accent); cursor:ew-resize; }
+  .tl-axis { fill:var(--muted); font-size:11px; }
+  /* Live preview of the on-stream overlay for the current cutoff (always dark, like a
+     stream graphic, regardless of this page's theme). */
+  .ovlwrap { margin:.7rem 0 .2rem; overflow-x:auto; }
+  .ovl { display:inline-flex; gap:16px; align-items:center; background:#12151a; color:#fff;
+         border-radius:8px; padding:9px 15px; font-weight:800; font-size:1.2rem;
+         white-space:nowrap; box-shadow:0 1px 3px rgba(0,0,0,.35); }
+  .ovl .lbl { opacity:.6; font-weight:600; font-size:.68em; margin-right:3px; }
+  .ovl .pos { color:#7CFC7C; } .ovl .neg { color:#FF7C7C; }
+  .ovl .w { color:#7CFC7C; } .ovl .l { color:#FF7C7C; } .ovl .mmr { color:#E6E6E6; }
+  .ovl .sep { width:2px; height:20px; background:rgba(255,255,255,.35); }
+  #msg { margin-left:.25rem; }
+  .error { color:var(--loss); } .ok { color:var(--win); } .muted { color:var(--muted); }
+  a { color:var(--accent); }
+  footer { margin-top:.5rem; font-size:.875rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Session</h1>
+  <p class="lede">Which games count toward your on-stream W/L. Start fresh when a new
+    stream begins, recover the last one if you reset by mistake, or pick a cutoff on the
+    timeline.</p>
+
+  <div class="card">
+    <div class="score" id="score"><span class="muted">Loading&hellip;</span></div>
+    <p class="mode" id="mode"></p>
+    <div class="bar">
+      <button id="reset" type="button">Start fresh</button>
+      <button id="recover" class="secondary" type="button">Recover last session</button>
+      <span id="msg" role="status" aria-live="polite"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="bar" style="justify-content:space-between">
+      <strong>Pick a cutoff</strong>
+      <span class="ranges" id="ranges"></span>
+    </div>
+    <svg id="tl" viewBox="0 0 800 132" preserveAspectRatio="none" aria-label="Match timeline"></svg>
+    <p class="muted" id="fromnote" style="font-size:.85rem; margin:.2rem 0 .1rem"></p>
+    <p class="muted" style="font-size:.85rem; margin:0 0 .2rem">Overlay preview at this cutoff:</p>
+    <div class="ovlwrap"><div class="ovl" id="ovl"></div></div>
+    <div class="bar">
+      <button id="save" type="button">Use this cutoff</button>
+    </div>
+    <p class="muted" id="tlnote" style="font-size:.85rem"></p>
+  </div>
+
+  <footer><a href="setup">Setup</a> &middot; <a href="config">Advanced config</a> &middot;
+    <a href="/">Overlay preview</a></footer>
+</main>
+
+<script>
+(function () {
+  var DAY = 86400;
+  var RANGES = [["1 day", DAY], ["2 days", 2*DAY], ["7 days", 7*DAY], ["1 month", 30*DAY]];
+  var W = 800, PADX = 8, AXIS_Y = 120, MID = 58, R = 6, SNAP_PX = 14;
+
+  var el = function (id) { return document.getElementById(id); };
+  var svg = el("tl"), msg = el("msg");
+  var matches = [], gapSeconds = 5*3600, boundaries = [];
+  var tMin = 0, tMax = 0, handleT = 0, dragging = false;
+
+  function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];});}
+  function svgEl(n){return document.createElementNS("http://www.w3.org/2000/svg", n);}
+  function xOf(t){ return PADX + (t - tMin) / (tMax - tMin) * (W - 2*PADX); }
+  function tOf(x){ return tMin + (x - PADX) / (W - 2*PADX) * (tMax - tMin); }
+  function now(){ return Math.floor(Date.now()/1000); }
+
+  function getJSON(url){ return fetch(url,{cache:"no-store"}).then(function(r){return r.json().then(function(j){return{ok:r.ok,body:j};});}); }
+  function post(url,payload){ return fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(payload||{})}).then(function(r){return r.json().then(function(j){return{ok:r.ok,body:j};});}); }
+
+  // --- session stats for a given cutoff (mirrors the server's counting) --------
+  function trailingStreak(outcomes){
+    if(!outcomes.length) return 0;
+    var last=outcomes[outcomes.length-1], run=0;
+    for(var i=outcomes.length-1;i>=0 && outcomes[i]===last;i--) run++;
+    return last==="win"? run : -run;
+  }
+  function statsAfter(t){
+    var w=0,l=0,delta=0,outcomes=[];
+    matches.forEach(function(m){
+      if(m.completiontime<=t) return;
+      if(m.outcome==="win"){w++;} else if(m.outcome==="loss"){l++;}
+      if(m.outcome) outcomes.push(m.outcome);
+      if(typeof m.delta==="number") delta+=m.delta;
+    });
+    var total=w+l;
+    return { w:w, l:l, wr: total? Math.round(100*w/total): null, streak: trailingStreak(outcomes),
+             delta: delta, rating: matches.length? matches[matches.length-1].rating : null };
+  }
+  function ovlHTML(s){
+    var h = "<span><span class='lbl'>W</span><span class='w'>"+s.w+"</span></span>"+
+            "<span><span class='lbl'>L</span><span class='l'>"+s.l+"</span></span>";
+    if(s.wr!=null) h+="<span><span class='lbl'>WR</span><span class='"+(s.wr>=50?"pos":"neg")+"'>"+s.wr+"%</span></span>";
+    if(s.streak) h+="<span><span class='lbl'>STRK</span><span class='"+(s.streak>0?"pos":"neg")+"'>"+(s.streak>0?"W":"L")+Math.abs(s.streak)+"</span></span>";
+    if(s.rating!=null){
+      h+="<span class='sep'></span><span><span class='lbl'>MMR</span><span class='mmr'>"+s.rating+"</span>";
+      if(s.delta) h+=" <span class='"+(s.delta>0?"pos":"neg")+"'>("+(s.delta>0?"+":"")+s.delta+")</span>";
+      h+="</span>";
+    }
+    return h;
+  }
+
+  // --- current-session summary ------------------------------------------------
+  function renderSummary(s){
+    var parts = ["<span><b class='win'>W "+s.wins+"</b></span>",
+                 "<span><b class='loss'>L "+s.losses+"</b></span>"];
+    if (typeof s.winRate === "number") parts.push("<span class='muted'>WR "+s.winRate+"%</span>");
+    if (typeof s.streak === "number" && s.streak) parts.push("<span class='muted'>Streak "+(s.streak>0?"W":"L")+Math.abs(s.streak)+"</span>");
+    if (typeof s.currentRating === "number") parts.push("<span class='muted'>MMR "+s.currentRating+"</span>");
+    el("score").innerHTML = parts.join("");
+    el("mode").textContent = s.auto
+      ? "Automatic — showing your last session (games since a break of "+s.gap_hours+"h+)."
+      : "Frozen — counting games since " + s.cutoff + ".";
+    el("recover").style.display = s.auto ? "none" : "";
+  }
+
+  function loadSession(){
+    return getJSON("api/session").then(function(res){ if(res.ok) renderSummary(res.body); return res.body; });
+  }
+
+  // --- timeline ---------------------------------------------------------------
+  function computeBoundaries(){
+    // A boundary sits in the MIDDLE of the empty gap between two clusters (not on a
+    // game), so the dashed line and the snap target land in the free space.
+    boundaries = [];
+    for (var i=1;i<matches.length;i++){
+      if (matches[i].completiontime - matches[i-1].completiontime >= gapSeconds)
+        boundaries.push((matches[i-1].completiontime + matches[i].completiontime) / 2);
+    }
+  }
+
+  function setRange(sec){
+    tMax = now();
+    tMin = tMax - sec;
+    if (handleT < tMin) handleT = tMin;
+    if (handleT > tMax) handleT = tMax;
+    Array.prototype.forEach.call(el("ranges").children, function(b){
+      b.setAttribute("aria-pressed", String(Number(b.dataset.sec) === sec));
+    });
+    draw();
+  }
+  function chooseRangeFor(span){
+    for (var i=0;i<RANGES.length;i++) if (RANGES[i][1] >= span*1.12) return RANGES[i][1];
+    return RANGES[RANGES.length-1][1];
+  }
+
+  function draw(){
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    var track = svgEl("rect"); track.setAttribute("x",PADX); track.setAttribute("y",MID-14);
+    track.setAttribute("width",W-2*PADX); track.setAttribute("height",28); track.setAttribute("rx",6);
+    track.setAttribute("class","tl-track"); svg.appendChild(track);
+    var hx = Math.max(PADX, Math.min(W-PADX, xOf(handleT)));
+    var counted = svgEl("rect"); counted.setAttribute("x",hx); counted.setAttribute("y",MID-14);
+    counted.setAttribute("width",Math.max(0,W-PADX-hx)); counted.setAttribute("height",28);
+    counted.setAttribute("rx",6); counted.setAttribute("class","tl-counted"); svg.appendChild(counted);
+    boundaries.forEach(function(bt){
+      if (bt<tMin||bt>tMax) return;
+      var line=svgEl("line"), x=xOf(bt);
+      line.setAttribute("x1",x); line.setAttribute("x2",x); line.setAttribute("y1",MID-20);
+      line.setAttribute("y2",MID+20); line.setAttribute("class","tl-gap"); svg.appendChild(line);
+    });
+    matches.forEach(function(m){
+      if (m.completiontime<tMin||m.completiontime>tMax) return;
+      var c=svgEl("circle"); c.setAttribute("cx",xOf(m.completiontime)); c.setAttribute("cy",MID);
+      c.setAttribute("r",R); c.setAttribute("fill", m.outcome==="win"?"var(--win)":"var(--loss)");
+      c.setAttribute("opacity", m.completiontime>handleT? "1":"0.32");
+      var title=svgEl("title"); title.textContent=(m.outcome||"?")+" — "+new Date(m.completiontime*1000).toLocaleString()+(m.rating?(" — "+m.rating):"");
+      c.appendChild(title); svg.appendChild(c);
+    });
+    [[PADX,"start", new Date(tMin*1000)], [W-PADX,"end", new Date(tMax*1000)]].forEach(function(a){
+      var t=svgEl("text"); t.setAttribute("x",a[0]); t.setAttribute("y",AXIS_Y); t.setAttribute("class","tl-axis");
+      t.setAttribute("text-anchor",a[1]); t.textContent=a[2].toLocaleDateString(undefined,{month:"short",day:"numeric"});
+      svg.appendChild(t);
+    });
+    var hl=svgEl("line"); hl.setAttribute("x1",hx); hl.setAttribute("x2",hx); hl.setAttribute("y1",MID-26);
+    hl.setAttribute("y2",MID+26); hl.setAttribute("class","tl-handle"); svg.appendChild(hl);
+    var grip=svgEl("rect"); grip.setAttribute("x",hx-7); grip.setAttribute("y",MID-30); grip.setAttribute("width",14);
+    grip.setAttribute("height",12); grip.setAttribute("rx",3); grip.setAttribute("class","tl-grip"); svg.appendChild(grip);
+    // live overlay preview at this cutoff
+    el("ovl").innerHTML = ovlHTML(statsAfter(handleT));
+    el("fromnote").textContent = "Cutoff: " + new Date(handleT*1000).toLocaleString() + " — games after this count.";
+  }
+
+  function pointerT(evt){
+    var rect=svg.getBoundingClientRect();
+    var x=(evt.clientX-rect.left)/rect.width*W;   // viewBox is 0..W
+    for (var i=0;i<boundaries.length;i++){        // snap to a nearby gap midpoint
+      if (Math.abs(xOf(boundaries[i]) - x) <= SNAP_PX) return boundaries[i];
+    }
+    return Math.max(tMin, Math.min(tMax, tOf(x)));
+  }
+  svg.addEventListener("pointerdown", function(e){ dragging=true; svg.setPointerCapture(e.pointerId); handleT=pointerT(e); draw(); });
+  svg.addEventListener("pointermove", function(e){ if(dragging){ handleT=pointerT(e); draw(); } });
+  svg.addEventListener("pointerup", function(){ dragging=false; });
+
+  function loadMatches(){
+    return getJSON("api/matches").then(function(res){
+      matches = (res.body.matches||[]).filter(function(m){return typeof m.completiontime==="number";});
+      gapSeconds = (res.body.gap_hours||5)*3600;
+      computeBoundaries();
+      // Initial handle: current session start (server cutoff), else the newest gap, else all.
+      var start = res.body.cutoff ? Math.floor(Date.parse(res.body.cutoff)/1000) : null;
+      if (!start) start = boundaries.length ? boundaries[boundaries.length-1]
+                        : (matches.length? matches[0].completiontime-1 : now()-DAY);
+      handleT = start;
+      el("tlnote").textContent = matches.length
+        ? matches.length+" recent ranked games shown (the API returns a limited window). Dashed lines are the breaks between sessions; drag the handle, it snaps to them."
+        : "No ranked games found yet — play a ranked game and reload.";
+      // Auto-pick a range wide enough to show the selected session fully.
+      setRange(chooseRangeFor(now() - handleT));
+    });
+  }
+
+  // --- actions ----------------------------------------------------------------
+  function flash(node){ msg.innerHTML = node; }
+  function afterWrite(res){
+    if(!res.ok){ flash("<span class='error'>"+esc(res.body.error||"failed")+"</span>"); return; }
+    renderSummary(res.body); flash("<span class='ok'>Saved.</span>");
+  }
+  el("reset").onclick = function(){ flash("<span class='muted'>Saving&hellip;</span>"); post("api/session/reset").then(afterWrite); };
+  el("recover").onclick = function(){ flash("<span class='muted'>Saving&hellip;</span>"); post("api/session/recover").then(afterWrite); };
+  el("save").onclick = function(){ flash("<span class='muted'>Saving&hellip;</span>");
+    post("api/session/cutoff",{cutoff: Math.round(handleT)}).then(afterWrite); };
+
+  RANGES.forEach(function(r){
+    var b=document.createElement("button"); b.type="button"; b.textContent=r[0]; b.dataset.sec=r[1];
+    b.setAttribute("aria-pressed","false"); b.onclick=function(){ setRange(r[1]); }; el("ranges").appendChild(b);
+  });
+
+  loadSession();
+  loadMatches();
+  window.addEventListener("resize", draw);
+})();
+</script>
+</body>
+</html>

@@ -35,9 +35,12 @@ class Runtime:
         """
         old = self.store.get()
         new, changed = self.store.reload()
-        # Retargeting the tracked profile or the baseline restarts the session.
-        if "profile_id" in changed or "session_baseline" in changed:
-            self.state.reconfigure(new.profile_id, new.session_baseline)
+        # Retargeting the tracked profile, or moving the session cutoff / gap, re-counts
+        # the session (Start-fresh / Recover / manual all land here via a config write).
+        if any(k in changed for k in ("profile_id", "session_cutoff", "session_gap_hours")):
+            self.state.reconfigure(
+                new.profile_id, new.session_cutoff, new.session_gap_hours * 3600
+            )
         self.poke_event.set()  # wake the poller so the change is reflected now
         restart_keys = [k for k in changed if k in RESTART_ONLY_KEYS]
         if old.is_configured != new.is_configured or changed:

@@ -12,12 +12,17 @@ ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = ROOT / "schema" / "state.schema.json"
 
 
+GAP = 5 * 3600
+
+
 def _snapshots():
     matches = load_matches()
-    fresh = SessionState(PROFILE, "now").snapshot()  # before any poll -> last_poll is null
-    unconfigured = SessionState(None, "now").snapshot()  # no profile id -> profile_id null
-    polled_state = SessionState(PROFILE, "last:5")
-    polled_state.apply_poll(matches)                 # after a poll -> last_poll is set
+    fresh = SessionState(PROFILE, 0, GAP).snapshot()  # before any poll -> last_poll is null
+    unconfigured = SessionState(None, 0, GAP).snapshot()  # no profile id -> profile_id null
+    # A frozen cutoff before the fixture games -> after a poll, session_started is a real
+    # ISO string (exercises that branch) and last_poll is set.
+    polled_state = SessionState(PROFILE, 1_600_000_000, GAP)
+    polled_state.apply_poll(matches)
     return [fresh, unconfigured, polled_state.snapshot()]
 
 

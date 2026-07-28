@@ -13,7 +13,7 @@
     "winRate": { "type": ["integer", "null"], "minimum": 0, "maximum": 100, "description": "Session win rate as a whole percent, or null when no games counted yet." },
     "streak": { "type": "integer", "description": "Current session streak: positive = consecutive wins, negative = consecutive losses, 0 = none." },
     "currentRating": { "type": ["integer", "null"], "description": "Rating after the most recent ranked match, or null if unknown." },
-    "session_started": { "type": "string", "format": "date-time", "description": "Session/service start time (UTC ISO-8601)." },
+    "session_started": { "type": ["string", "null"], "format": "date-time", "description": "Session cutoff time (UTC ISO-8601): ranked games after it are counted. Null before the first poll, or when counting all recent games (automatic mode with no detected boundary)." },
     "last_poll": { "type": ["string", "null"], "format": "date-time", "description": "Time of the last poll attempt, or null before the first poll." },
     "api_ok": { "type": "boolean", "description": "Whether the most recent poll succeeded." },
     "profile_id": { "type": ["integer", "null"], "description": "AoE2 (Relic) profile id being tracked, or null before one is configured." }

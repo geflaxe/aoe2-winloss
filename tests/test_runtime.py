@@ -25,7 +25,8 @@ def _store_state(tmp_path):
                                                    f"AOE2_PROFILE_ID={PROFILE}")
     env.write_text(text, encoding="utf-8")
     store = ConfigStore(cfgmod.build_config(cfgmod.load_env_file(env)), env)
-    state = SessionState(store.get().profile_id, store.get().session_baseline)
+    cfg = store.get()
+    state = SessionState(cfg.profile_id, cfg.session_cutoff, cfg.session_gap_hours * 3600)
     return env, store, state
 
 
@@ -41,7 +42,7 @@ def _set(env, key, value):
 def test_reload_resets_session_when_profile_changes(tmp_path):
     env, store, state = _store_state(tmp_path)
     state.apply_poll(load_matches())
-    assert state.baseline_ids is not None  # a session baseline was established
+    assert state.effective_cutoff is not None      # a session was established
     runtime = Runtime(store, state, _Log())
 
     _set(env, "AOE2_PROFILE_ID", "123456")
@@ -51,7 +52,7 @@ def test_reload_resets_session_when_profile_changes(tmp_path):
     assert "profile_id" in changed
     assert restart_keys == []                      # profile id applies live
     assert state.profile_id == 123456
-    assert state.baseline_ids is None              # session was reset
+    assert state.wins == 0 and state.losses == 0   # session re-counted for the new profile
     assert runtime.poke_event.is_set()             # poller woken to re-poll
 
 

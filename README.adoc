@@ -1,9 +1,11 @@
 = aoe2-winloss
 
 A live *win/loss counter* for streaming Age of Empires II: Definitive Edition on
-Twitch. It shows your ranked wins and losses for the *current stream* -- e.g.
-`W 4 - L 2 . +48` -- as an overlay in OBS or Streamlabs, and starts fresh each time
-you launch it. Alongside W/L it can show your net ELO for the session, win rate,
+Twitch. It shows your ranked wins and losses for your *current session* -- e.g.
+`W 4 - L 2 . +48` -- as an overlay in OBS or Streamlabs. On startup it automatically
+shows your most recent session (the games since your last break), so the overlay is
+never empty; when a new stream begins you click *Start fresh* (and *Recover* if you
+change your mind). Alongside W/L it can show your net ELO for the session, win rate,
 current streak, and current rating.
 
 It's a small, optional add-on: a little program runs in the background and the
@@ -52,7 +54,20 @@ copy the *Relic ID shown on the page* -- *not* the number in the web address
   fits snugly -- the bundled looks differ a little in size).
 . Drag it where you want it in your layout.
 
-It shows your *ranked* wins/losses for the session and resets when you restart the tool.
+It shows your *ranked* wins/losses for the current session (custom and unranked lobby
+games are not counted).
+
+== Starting a new session
+
+Open `http://127.0.0.1:8777/session` in your browser. By default the counter shows your
+*last session* automatically, so it's never empty on stream. When a new stream begins:
+
+* *Start fresh* -- begins a new session from now (the count goes to `W 0 - L 0`).
+* *Recover last session* -- undoes a reset and shows the previous session again.
+* *Pick a cutoff* -- drag the handle on the timeline to choose exactly which recent
+  games count (it snaps to the breaks between your play sessions).
+
+Your choice is remembered, so restarting the tool keeps the same session.
 
 == Change settings or the look
 

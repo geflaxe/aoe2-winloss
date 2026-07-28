@@ -32,9 +32,10 @@ class _Log:
 def _runtime(overlay_path, polled=True):
     cfg = Config(
         profile_id=PROFILE, port=0, poll_interval=60, bind_host="127.0.0.1",
-        session_baseline="last:10", overlay_file=str(overlay_path), check_updates=False,
+        session_cutoff=0, session_gap_hours=5, overlay_file=str(overlay_path),
+        check_updates=False,
     )
-    state = SessionState(cfg.profile_id, cfg.session_baseline)
+    state = SessionState(cfg.profile_id, cfg.session_cutoff, cfg.session_gap_hours * 3600)
     if polled:
         state.apply_poll(load_matches())
     return Runtime(ConfigStore(cfg, "unused.env"), state, _Log())
@@ -136,7 +137,8 @@ def wserver(tmp_path):
         port=0, bind_host="127.0.0.1", check_updates=False,
     )
     runtime = Runtime(ConfigStore(cfg, env),
-                      SessionState(cfg.profile_id, cfg.session_baseline), _Log())
+                      SessionState(cfg.profile_id, cfg.session_cutoff,
+                                   cfg.session_gap_hours * 3600), _Log())
     srv, thread = _serve(runtime)
     host, port = srv.server_address
     try:
@@ -224,6 +226,59 @@ def test_get_avatar_404_when_no_avatar(monkeypatch, wserver):
 
 def test_avatar_rejects_non_loopback_host(wserver):
     status, _ = _req("GET", wserver["base"] + "/api/avatar?steam_id=76561198449406083",
+                     headers={"Host": "evil.example"})
+    assert status == 403
+
+
+# --- session controls -----------------------------------------------------------
+
+def test_session_page_served(wserver):
+    status, body = _req("GET", wserver["base"] + "/session")
+    assert status == 200 and b"Session" in body
+
+
+def test_get_session_reports_auto_by_default(wserver):
+    status, body = _req("GET", wserver["base"] + "/api/session")
+    payload = json.loads(body)
+    assert status == 200
+    assert payload["auto"] is True and payload["cutoff"] is None
+    assert payload["gap_hours"] == 5 and payload["wins"] == 0
+
+
+def test_get_matches_empty_when_unconfigured(wserver):
+    status, body = _req("GET", wserver["base"] + "/api/matches")
+    assert status == 200 and json.loads(body)["matches"] == []
+
+
+def test_session_reset_then_recover(wserver):
+    # Reset freezes the cutoff (auto -> a concrete time), persisted to the env file.
+    status, body = _req("POST", wserver["base"] + "/api/session/reset")
+    payload = json.loads(body)
+    assert status == 200 and payload["auto"] is False and payload["cutoff"]
+    assert wserver["runtime"].store.get().session_cutoff is not None
+    assert "SESSION_CUTOFF=2" in wserver["env"].read_text(encoding="utf-8")
+    # Recover returns to automatic (blank cutoff).
+    status, body = _req("POST", wserver["base"] + "/api/session/recover")
+    assert status == 200 and json.loads(body)["auto"] is True
+    assert wserver["runtime"].store.get().session_cutoff is None
+
+
+def test_session_cutoff_manual_and_invalid(wserver):
+    status, body = _req("POST", wserver["base"] + "/api/session/cutoff",
+                        data={"cutoff": "2026-07-28T18:00:00Z"})
+    payload = json.loads(body)
+    assert status == 200 and payload["cutoff"] == "2026-07-28T18:00:00Z"
+    assert wserver["runtime"].store.get().session_cutoff == 1785261600
+    # Null cutoff -> back to automatic.
+    status, body = _req("POST", wserver["base"] + "/api/session/cutoff", data={"cutoff": None})
+    assert status == 200 and json.loads(body)["auto"] is True
+    # A garbage cutoff is rejected.
+    status, _ = _req("POST", wserver["base"] + "/api/session/cutoff", data={"cutoff": "nonsense"})
+    assert status == 400
+
+
+def test_session_write_rejects_non_loopback_host(wserver):
+    status, _ = _req("POST", wserver["base"] + "/api/session/reset",
                      headers={"Host": "evil.example"})
     assert status == 403
 

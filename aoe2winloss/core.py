@@ -92,32 +92,33 @@ def _trailing_streak(chronological_outcomes):
     return run if last == "win" else -run
 
 
-def reduce_session(matches, baseline_ids, profile_id):
-    """Aggregate ranked matches not in ``baseline_ids`` into session stats.
+def reduce_session(matches, cutoff, profile_id):
+    """Aggregate ranked matches finishing after ``cutoff`` (epoch seconds) into stats.
 
-    De-dupes by match id (idempotent across overlapping polls). Returns a dict:
-    wins, losses, eloDelta, streak (current session streak, +win/-loss), counted_ids.
+    ``cutoff`` is the session boundary: a match counts only when its ``completiontime``
+    is strictly greater, so ``cutoff=0`` counts every ranked game. De-dupes by match id
+    (idempotent if the list carries duplicates). Returns a dict: wins, losses, eloDelta,
+    streak (current session streak, +win/-loss), counted_ids.
     """
-    baseline = set(baseline_ids or ())
     seen = set()
     session = []  # per-match: (completiontime, outcome, delta, id)
     for match in matches:
         mid = match_id(match)
-        # No id means we cannot de-dupe it across overlapping polls (nor exclude it
-        # via a baseline), so it is unsafe to count -- skip it. Also stops an id-less
-        # match from slipping past a 'now' baseline (which is keyed on ids).
-        if mid is None:
-            continue
-        if mid in baseline or mid in seen:
+        # No id -> not de-dupable; no completiontime -> not placeable against the
+        # cutoff. Either way it is unsafe to count, so skip it.
+        if mid is None or mid in seen:
             continue
         if not is_ranked(match):
+            continue
+        completion = _completion(match)
+        if completion <= (cutoff or 0):
             continue
         member = member_for(match, profile_id)
         result = classify(member)
         if result is None:
             continue
         seen.add(mid)
-        session.append((_completion(match), result, elo_delta(member), mid))
+        session.append((completion, result, elo_delta(member), mid))
 
     session.sort(key=lambda row: row[0])  # chronological, for a meaningful streak
     wins = sum(1 for row in session if row[1] == "win")
@@ -159,29 +160,20 @@ def current_rating(matches, profile_id):
     return rating
 
 
-def parse_baseline_mode(mode):
-    """Parse SESSION_BASELINE into ('now', 0) or ('last', N). Unknown -> ('now', 0)."""
-    mode = (mode or "now").strip().lower()
-    if mode.startswith("last:"):
-        try:
-            n = int(mode.split(":", 1)[1])
-        except ValueError:
-            n = 0
-        return ("last", max(0, n))
-    return ("now", 0)
+def session_cutoff_last_session(matches, profile_id, gap_seconds):
+    """Cutoff (epoch) isolating the most recent play session -- games since the last break.
 
-
-def initial_baseline(matches, profile_id, mode):
-    """Compute the session-start baseline set of match ids.
-
-    - 'now'    : every currently-known match is pre-session (session starts empty).
-    - 'last:N' : all matches except the N newest ranked ones are pre-session, so
-                 those N most-recent ranked games count immediately (demo/testing).
+    Walks ranked results newest-first; the first gap of at least ``gap_seconds`` between
+    consecutive games is the session boundary, and the cutoff is the ``completiontime``
+    on its *older* side, so games strictly after it are the newest cluster. Returns 0
+    when no such gap exists (one continuous session -> count everything) or there are no
+    ranked games -- i.e. "show all recent games" as the sensible empty/auto default.
     """
-    all_ids = {match_id(m) for m in matches if match_id(m) is not None}
-    kind, n = parse_baseline_mode(mode)
-    if kind == "now" or n == 0:
-        return all_ids
-    newest_ranked = sorted(ranked_results(matches, profile_id), key=_completion, reverse=True)
-    keep = {match_id(m) for m in newest_ranked[:n]}
-    return all_ids - keep
+    times = sorted(
+        (_completion(m) for m in ranked_results(matches, profile_id)),
+        reverse=True,
+    )
+    for newer, older in zip(times, times[1:]):
+        if newer - older >= gap_seconds:
+            return older
+    return 0

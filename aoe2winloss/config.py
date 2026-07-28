@@ -13,6 +13,7 @@ import os
 import shutil
 import threading
 from dataclasses import dataclass, fields
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -70,6 +71,34 @@ def parse_bool(value):
     """Parse a config string to a bool. Only explicit truthy words are True, so a
     legitimate 'false' is never mistaken for a default (see AGENTS boolean rule)."""
     return str(value).strip().lower() in ("true", "1", "yes", "on")
+
+
+def parse_cutoff(value):
+    """Parse SESSION_CUTOFF into an epoch-seconds int, or None for automatic mode.
+
+    Blank -> None (automatic: the tool shows your most recent session). Accepts a bare
+    epoch (all digits) or an ISO-8601 UTC timestamp (trailing ``Z`` optional). Anything
+    unparseable also falls back to None rather than raising, so a hand-edited typo can
+    never lock the tool -- it just reverts to automatic (per the migration rule).
+    """
+    text = str(value or "").strip()
+    if not text:
+        return None
+    if text.isdigit():
+        return int(text)
+    try:
+        iso = text[:-1] if text.endswith("Z") else text
+        moment = datetime.fromisoformat(iso)
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=timezone.utc)
+        return int(moment.timestamp())
+    except ValueError:
+        return None
+
+
+def format_cutoff(epoch):
+    """Render an epoch-seconds cutoff as an ISO-8601 UTC string (e.g. 2026-07-28T18:00:00Z)."""
+    return datetime.fromtimestamp(int(epoch), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def sync_env_file(path):
@@ -157,7 +186,8 @@ class Config:
     port: int
     poll_interval: int
     bind_host: str
-    session_baseline: str
+    session_cutoff: Optional[int]  # epoch seconds; None = automatic (last session)
+    session_gap_hours: float
     overlay_file: str
     check_updates: bool
 
@@ -183,7 +213,8 @@ def build_config(env):
         port=int(env["PORT"]),
         poll_interval=int(env["POLL_INTERVAL_SECONDS"]),
         bind_host=env["BIND_HOST"],
-        session_baseline=env["SESSION_BASELINE"],
+        session_cutoff=parse_cutoff(env["SESSION_CUTOFF"]),
+        session_gap_hours=float(env["SESSION_GAP_HOURS"]),
         overlay_file=env["OVERLAY_FILE"],
         check_updates=parse_bool(env["CHECK_UPDATES"]),
     )

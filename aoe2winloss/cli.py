@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 from . import __version__, api, update
-from .config import ConfigStore, build_config, load_env_file, sync_env_file
+from .config import ConfigStore, build_config, format_cutoff, load_env_file, sync_env_file
 from .runtime import Runtime
 from .server import make_server
 from .state import SessionState
@@ -91,9 +91,11 @@ def run(runtime, log, open_browser):
         ).start()
     base_url = f"http://{cfg.bind_host}:{cfg.port}/"
     if cfg.is_configured:
+        session = ("auto (last session)" if cfg.session_cutoff is None
+                   else f"since {format_cutoff(cfg.session_cutoff)}")
         log.info(
             f"serving overlay '{cfg.overlay_file}' at {base_url} "
-            f"(profile {cfg.profile_id}, poll {cfg.poll_interval}s, baseline '{cfg.session_baseline}')"
+            f"(profile {cfg.profile_id}, poll {cfg.poll_interval}s, session {session})"
         )
         log.info("add a Browser source in OBS/Streamlabs pointing at that URL. Ctrl+C to stop.")
     else:
@@ -154,7 +156,7 @@ def main(argv=None):
         log.error(f"bad config in {args.env}: {exc}")
         return 2
     store = ConfigStore(cfg, args.env)
-    state = SessionState(cfg.profile_id, cfg.session_baseline)
+    state = SessionState(cfg.profile_id, cfg.session_cutoff, cfg.session_gap_hours * 3600)
     runtime = Runtime(store, state, log)
     open_browser = (not args.no_browser) and (not cfg.is_configured)
     try:

@@ -23,8 +23,20 @@ def test_config_reads_values_from_the_env_mapping():
     assert cfg.profile_id == 199325
     assert cfg.poll_interval == 60
     assert cfg.port == int(defaults["PORT"])
-    assert cfg.session_baseline == defaults["SESSION_BASELINE"]
+    assert cfg.session_cutoff is None          # template ships blank -> automatic
+    assert cfg.session_gap_hours == 5.0
     assert cfg.overlay_file == defaults["OVERLAY_FILE"]
+
+
+def test_parse_cutoff_forms():
+    # Blank / unparseable -> automatic (None); epoch and ISO both resolve to seconds.
+    assert config.parse_cutoff("") is None
+    assert config.parse_cutoff("   ") is None
+    assert config.parse_cutoff("not-a-date") is None
+    assert config.parse_cutoff("1700000000") == 1700000000
+    assert config.parse_cutoff("2026-07-28T18:00:00Z") == 1785261600
+    # Round-trips through the ISO formatter.
+    assert config.parse_cutoff(config.format_cutoff(1785261600)) == 1785261600
 
 
 def test_blank_profile_id_is_unconfigured_not_an_error():

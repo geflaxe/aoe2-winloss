@@ -27,6 +27,10 @@ So completed work does not read as pending:
 * *Steam avatar on the confirm card* -- the setup "is this you?" step shows the account's
   Steam avatar (proxied via `/api/avatar`, best-effort) so confirmation is by picture as
   well as name.
+* *Automatic session + controls* -- the session is a single persisted *cutoff*; blank =
+  automatic, showing your most recent session on startup (restart-safe, never empty).
+  The `/session` page adds *Start fresh*, *Recover*, and a *timeline* cutoff picker
+  (snap-to-break, live count). See link:design.adoc#session-model[design.adoc].
 
 == Control UI (browser panel)
 
@@ -47,9 +51,10 @@ Status / debug panel:: Show last poll time, API reachable?, current profile id +
   for troubleshooting. Directly answers the README's "if something's off" section.
   _Roadmap ("debug info"); small._
 Runtime controls:: The HTTP foundation the panel buttons (and hotkeys, and chat
-  commands) all drive: `POST /reset` (start a fresh session without restarting the
-  console), `POST /adjust` (manual +/- for a missed game), and a live poll-interval
-  control. _Roadmap ("runtime controls"); medium._
+  commands) drive. Session reset/recover already ship (`POST /api/session/*`, see
+  link:design.adoc#session-model[design.adoc]); still to come: `POST /adjust` (manual
+  +/- for a missed or miscounted game) and a live poll-interval control. _Roadmap
+  ("runtime controls"); medium._
 Consistent navigation:: A shared nav/header across the setup, config and (future)
   status pages, instead of the current ad-hoc footer links, so moving between the web
   UI pages is obvious from anywhere. _New idea; small._
@@ -62,23 +67,6 @@ Profile input -- search by name:: Accept a plain in-game name and show a
   *pick-from-list* of matching profiles (aliases are not unique), enriched with
   country / rating / games to disambiguate, then confirm. Bigger UX than the shipped
   unique-answer sources. _New idea; medium._
-
-== Session persistence & recovery
-
-Today every launch starts a *fresh* session (`SESSION_BASELINE=now`; the baseline is
-fixed on the first poll and nothing is persisted), so an accidental restart mid-stream
-silently loses the running W/L. Goal: survive restarts and put the choice in the
-streamer's hands. Pairs with the runtime `POST /reset` control (see *Control UI ->
-Runtime controls* above).
-
-Persist the session:: Write the live session (baseline ids, counters, session start) to a
-  small state file so it can be restored after a restart. _New idea; medium._
-Choose on start:: On startup -- especially the first start of a stream, or right after a
-  crash -- offer *continue the previous session* vs *start fresh*, instead of silently
-  resetting. _New idea; medium._
-Reset, with recover:: A deliberate *reset* that begins a new session, plus an
-  *undo/recover* so a mis-click can restore the session it replaced. _New idea;
-  small--medium._
 
 == Manual correction (hotkeys)
 
