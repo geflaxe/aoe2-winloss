@@ -312,3 +312,19 @@ def test_write_endpoint_rejects_cross_site(wserver):
 def test_config_page_rejects_non_loopback_host(wserver):
     status, _ = _req("GET", wserver["base"] + "/config", headers={"Host": "evil.example"})
     assert status == 403
+
+
+@pytest.mark.parametrize("header, expected", [
+    ("127.0.0.1:8777", "127.0.0.1"),          # IPv4 host:port -> strip port
+    ("127.0.0.1", "127.0.0.1"),               # bare IPv4
+    ("localhost:8777", "localhost"),          # hostname:port
+    ("[::1]:8777", "[::1]"),                  # bracketed IPv6 with port
+    ("[::1]", "[::1]"),                        # bracketed IPv6, no port
+    ("::1", "::1"),                            # bare IPv6 literal: keep whole, don't split on a colon
+    ("", ""),
+])
+def test_hostname_parsing(header, expected):
+    # Regression: a bare "::1" must not be truncated to "::" (which would fail the
+    # loopback allowlist). Bracket-less IPv6 has no port, so no :port to strip.
+    from aoe2winloss.server import _hostname
+    assert _hostname(header) == expected

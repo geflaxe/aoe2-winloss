@@ -8,7 +8,7 @@ The setup/config pages add the first *write* surface. A localhost port is still
 reachable by any web page the user visits, so those endpoints are guarded:
 - a Host-header allowlist (loopback literal) defeats DNS rebinding, and
 - an Origin / Sec-Fetch-Site check on writes defeats cross-site POSTs (CSRF).
-See ../DESIGN.adoc (Control UI + threat model).
+See ../docs/design.adoc ("Browser configuration" + its threat model).
 """
 
 from __future__ import annotations
@@ -40,11 +40,15 @@ def _hostname(host_header):
     """Extract the hostname from a Host header value, dropping any :port."""
     if not host_header:
         return ""
-    # Bracketed IPv6 (e.g. [::1]:8777) or host:port; rsplit only on a numeric port.
+    # Bracketed IPv6 (e.g. [::1]:8777) keeps its brackets.
     if host_header.startswith("["):
         return host_header.split("]", 1)[0] + "]"
-    head, _, tail = host_header.rpartition(":")
-    return head if head and tail.isdigit() else host_header
+    head, sep, tail = host_header.rpartition(":")
+    # Strip a trailing :port only for an IPv4/hostname (no colon left in the head).
+    # A bare IPv6 literal like "::1" has colons in the head and no port -> keep it whole.
+    if sep and tail.isdigit() and ":" not in head:
+        return head
+    return host_header
 
 
 def make_handler(runtime):
@@ -185,9 +189,9 @@ def make_handler(runtime):
         def _get_avatar(self):
             """Proxy a Steam avatar image so the setup page stays same-origin.
 
-            The webui pages make no third-party requests (see DESIGN); the server does
-            the outbound fetch instead. Best-effort: any failure is a plain non-200 and
-            the page simply omits the picture.
+            The webui pages make no third-party requests (see docs/design.adoc); the
+            server does the outbound fetch instead. Best-effort: any failure is a plain
+            non-200 and the page simply omits the picture.
             """
             steam_id = (parse_qs(urlparse(self.path).query).get("steam_id") or [""])[0]
             if not (steam_id.isdigit() and len(steam_id) == 17):

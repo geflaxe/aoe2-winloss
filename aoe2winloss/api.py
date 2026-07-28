@@ -164,6 +164,10 @@ def fetch_steam_avatar(steam_id64, timeout=15, opener=None):
 
     Two hops (profile XML -> avatar image), both to Steam's public CDN. Best-effort:
     a missing avatar yields ``(None, None)``; only a transport error raises ApiError.
+
+    The second-hop URL is not attacker-controlled: it is read from Steam's own profile
+    XML (``<avatarFull>``), and this proxy is loopback-gated (see ``server._get_avatar``),
+    so it is not a usable open-proxy/SSRF pivot.
     """
     url = steam_avatar_url(steam_id64, timeout=timeout, opener=opener)
     if not url:

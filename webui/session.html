@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>aoe2-winloss &mdash; session</title>
 <!-- Self-contained control page (no external requests). Match data + writes are
-     proxied by the local server; the timeline picks the session cutoff. -->
+     proxied by the local server; the timeline picks the session cutoff. One panel:
+     a single on-stream overlay preview (driven by the timeline handle), the session
+     actions, then the timeline picker. -->
 <style>
   :root { color-scheme: light dark; --bg:#f4f5f7; --fg:#1c2024; --muted:#5b636b;
           --card:#fff; --border:#dfe3e6; --accent:#2f6feb; --win:#0a8a43; --loss:#c4362f;
@@ -21,11 +23,11 @@
   h1 { font-size:1.5rem; margin:0 0 .25rem; }
   p.lede { margin:0 0 1.25rem; color:var(--muted); }
   .card { background:var(--card); border:1px solid var(--border); border-radius:12px;
-          padding:1.1rem 1.25rem; margin-bottom:1.25rem; }
-  .score { display:flex; flex-wrap:wrap; gap:1.2rem; align-items:baseline; font-size:1.1rem; }
-  .score b { font-size:1.5rem; }
-  .win { color:var(--win); } .loss { color:var(--loss); }
-  .mode { color:var(--muted); font-size:.95rem; margin:.5rem 0 0; }
+          padding:1.25rem 1.25rem 1.4rem; margin-bottom:1.25rem; }
+  .section-label { font-weight:700; margin:0 0 .5rem; }
+  .section-label .muted { font-weight:400; font-size:.85rem; }
+  .sep-line { border:0; border-top:1px solid var(--border); margin:1.35rem 0 1.1rem; }
+  .mode { color:var(--muted); font-size:.95rem; margin:.6rem 0 0; }
   .bar { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; margin-top:.9rem; }
   button { padding:.55rem 1rem; font-size:1rem; font-weight:600; cursor:pointer; border:0;
            border-radius:8px; background:var(--accent); color:#fff; }
@@ -41,12 +43,12 @@
   .tl-handle { stroke:var(--accent); stroke-width:2.5; cursor:ew-resize; }
   .tl-grip { fill:var(--accent); cursor:ew-resize; }
   .tl-axis { fill:var(--muted); font-size:11px; }
-  /* Live preview of the on-stream overlay for the current cutoff (always dark, like a
+  /* The single on-stream overlay preview for the selected cutoff (always dark, like a
      stream graphic, regardless of this page's theme). */
-  .ovlwrap { margin:.7rem 0 .2rem; overflow-x:auto; }
+  .ovlwrap { margin:.2rem 0 .3rem; overflow-x:auto; }
   .ovl { display:inline-flex; gap:16px; align-items:center; background:#12151a; color:#fff;
-         border-radius:8px; padding:9px 15px; font-weight:800; font-size:1.2rem;
-         white-space:nowrap; box-shadow:0 1px 3px rgba(0,0,0,.35); }
+         border-radius:8px; padding:11px 17px; font-weight:800; font-size:1.35rem;
+         white-space:nowrap; box-shadow:0 1px 3px rgba(0,0,0,.35); min-height:1em; }
   .ovl .lbl { opacity:.6; font-weight:600; font-size:.68em; margin-right:3px; }
   .ovl .pos { color:#7CFC7C; } .ovl .neg { color:#FF7C7C; }
   .ovl .w { color:#7CFC7C; } .ovl .l { color:#FF7C7C; } .ovl .mmr { color:#E6E6E6; }
@@ -61,28 +63,31 @@
 <main>
   <h1>Session</h1>
   <p class="lede">Which games count toward your on-stream W/L. Start fresh when a new
-    stream begins, recover the last one if you reset by mistake, or pick a cutoff on the
-    timeline.</p>
+    stream begins, recover the last one if you reset by mistake, or drag the timeline to
+    pick exactly where the session starts.</p>
 
   <div class="card">
-    <div class="score" id="score"><span class="muted">Loading&hellip;</span></div>
+    <!-- Preview: the actual on-stream overlay for the selected cutoff. On load and after
+         any action the handle sits at the committed cutoff, so this is what's live now;
+         while you drag the timeline it previews the cutoff you're about to choose. -->
+    <p class="section-label">Overlay preview
+      <span class="muted">&mdash; the on-stream look for the selected cutoff</span></p>
+    <div class="ovlwrap"><div class="ovl" id="ovl"></div></div>
     <p class="mode" id="mode"></p>
     <div class="bar">
       <button id="reset" type="button">Start fresh</button>
       <button id="recover" class="secondary" type="button">Recover last session</button>
       <span id="msg" role="status" aria-live="polite"></span>
     </div>
-  </div>
 
-  <div class="card">
-    <div class="bar" style="justify-content:space-between">
-      <strong>Pick a cutoff</strong>
+    <hr class="sep-line">
+
+    <div class="bar" style="justify-content:space-between; margin-top:0">
+      <p class="section-label" style="margin:0">Pick a cutoff</p>
       <span class="ranges" id="ranges"></span>
     </div>
     <svg id="tl" viewBox="0 0 800 132" preserveAspectRatio="none" aria-label="Match timeline"></svg>
     <p class="muted" id="fromnote" style="font-size:.85rem; margin:.2rem 0 .1rem"></p>
-    <p class="muted" style="font-size:.85rem; margin:0 0 .2rem">Overlay preview at this cutoff:</p>
-    <div class="ovlwrap"><div class="ovl" id="ovl"></div></div>
     <div class="bar">
       <button id="save" type="button">Use this cutoff</button>
     </div>
@@ -114,6 +119,21 @@
   function post(url,payload){ return fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify(payload||{})}).then(function(r){return r.json().then(function(j){return{ok:r.ok,body:j};});}); }
 
+  // --- the overlay pill -------------------------------------------------------
+  function ovlHTML(s){
+    var h = "<span><span class='lbl'>W</span><span class='w'>"+s.w+"</span></span>"+
+            "<span><span class='lbl'>L</span><span class='l'>"+s.l+"</span></span>";
+    if(s.wr!=null) h+="<span><span class='lbl'>WR</span><span class='"+(s.wr>=50?"pos":"neg")+"'>"+s.wr+"%</span></span>";
+    if(s.streak) h+="<span><span class='lbl'>STRK</span><span class='"+(s.streak>0?"pos":"neg")+"'>"+(s.streak>0?"W":"L")+Math.abs(s.streak)+"</span></span>";
+    if(s.rating!=null){
+      h+="<span class='sep'></span><span><span class='lbl'>MMR</span><span class='mmr'>"+s.rating+"</span>";
+      if(s.delta) h+=" <span class='"+(s.delta>0?"pos":"neg")+"'>("+(s.delta>0?"+":"")+s.delta+")</span>";
+      h+="</span>";
+    }
+    return h;
+  }
+  function renderPreview(s){ el("ovl").innerHTML = ovlHTML(s); }
+
   // --- session stats for a given cutoff (mirrors the server's counting) --------
   function trailingStreak(outcomes){
     if(!outcomes.length) return 0;
@@ -133,27 +153,17 @@
     return { w:w, l:l, wr: total? Math.round(100*w/total): null, streak: trailingStreak(outcomes),
              delta: delta, rating: matches.length? matches[matches.length-1].rating : null };
   }
-  function ovlHTML(s){
-    var h = "<span><span class='lbl'>W</span><span class='w'>"+s.w+"</span></span>"+
-            "<span><span class='lbl'>L</span><span class='l'>"+s.l+"</span></span>";
-    if(s.wr!=null) h+="<span><span class='lbl'>WR</span><span class='"+(s.wr>=50?"pos":"neg")+"'>"+s.wr+"%</span></span>";
-    if(s.streak) h+="<span><span class='lbl'>STRK</span><span class='"+(s.streak>0?"pos":"neg")+"'>"+(s.streak>0?"W":"L")+Math.abs(s.streak)+"</span></span>";
-    if(s.rating!=null){
-      h+="<span class='sep'></span><span><span class='lbl'>MMR</span><span class='mmr'>"+s.rating+"</span>";
-      if(s.delta) h+=" <span class='"+(s.delta>0?"pos":"neg")+"'>("+(s.delta>0?"+":"")+s.delta+")</span>";
-      h+="</span>";
-    }
-    return h;
+  // Map the server's /api/session payload onto the pill's shape (the authoritative
+  // committed stats -- used on load and as a fallback when the timeline has no matches).
+  function sessionStats(s){
+    return { w:s.wins, l:s.losses, wr:(typeof s.winRate==="number"?s.winRate:null),
+             streak:(typeof s.streak==="number"?s.streak:0), delta:s.eloDelta,
+             rating:(typeof s.currentRating==="number"?s.currentRating:null) };
   }
 
-  // --- current-session summary ------------------------------------------------
+  // --- current-session summary (mode line + preview) --------------------------
   function renderSummary(s){
-    var parts = ["<span><b class='win'>W "+s.wins+"</b></span>",
-                 "<span><b class='loss'>L "+s.losses+"</b></span>"];
-    if (typeof s.winRate === "number") parts.push("<span class='muted'>WR "+s.winRate+"%</span>");
-    if (typeof s.streak === "number" && s.streak) parts.push("<span class='muted'>Streak "+(s.streak>0?"W":"L")+Math.abs(s.streak)+"</span>");
-    if (typeof s.currentRating === "number") parts.push("<span class='muted'>MMR "+s.currentRating+"</span>");
-    el("score").innerHTML = parts.join("");
+    renderPreview(sessionStats(s));   // authoritative committed stats
     el("mode").textContent = s.auto
       ? "Automatic — showing your last session (games since a break of "+s.gap_hours+"h+)."
       : "Frozen — counting games since " + s.cutoff + ".";
@@ -173,6 +183,24 @@
       if (matches[i].completiontime - matches[i-1].completiontime >= gapSeconds)
         boundaries.push((matches[i-1].completiontime + matches[i].completiontime) / 2);
     }
+  }
+
+  // The start of the most recent play session: the newest session break, else the
+  // oldest game shown, else a day ago. Used both as the automatic handle position and
+  // as the minimum span the timeline should always cover.
+  function lastSessionStart(){
+    return boundaries.length ? boundaries[boundaries.length-1]
+         : (matches.length ? matches[0].completiontime-1 : now()-DAY);
+  }
+
+  // Place the timeline handle at a committed cutoff (ISO string, or null for automatic),
+  // then pick a range that always shows at least one full most-recent session AND the
+  // handle. This keeps "Start fresh" -- which parks the handle at now -- from collapsing
+  // the view to an empty window.
+  function positionHandleFor(cutoffIso){
+    handleT = cutoffIso ? Math.floor(Date.parse(cutoffIso)/1000) : lastSessionStart();
+    var spanFrom = Math.min(handleT, lastSessionStart());
+    setRange(chooseRangeFor(now() - spanFrom));   // setRange() calls draw()
   }
 
   function setRange(sec){
@@ -222,8 +250,9 @@
     hl.setAttribute("y2",MID+26); hl.setAttribute("class","tl-handle"); svg.appendChild(hl);
     var grip=svgEl("rect"); grip.setAttribute("x",hx-7); grip.setAttribute("y",MID-30); grip.setAttribute("width",14);
     grip.setAttribute("height",12); grip.setAttribute("rx",3); grip.setAttribute("class","tl-grip"); svg.appendChild(grip);
-    // live overlay preview at this cutoff
-    el("ovl").innerHTML = ovlHTML(statsAfter(handleT));
+    // Drive the shared preview from the handle -- but only when there are matches to count,
+    // so an empty/failed timeline doesn't clobber the authoritative server preview.
+    if (matches.length) renderPreview(statsAfter(handleT));
     el("fromnote").textContent = "Cutoff: " + new Date(handleT*1000).toLocaleString() + " — games after this count.";
   }
 
@@ -244,16 +273,11 @@
       matches = (res.body.matches||[]).filter(function(m){return typeof m.completiontime==="number";});
       gapSeconds = (res.body.gap_hours||5)*3600;
       computeBoundaries();
-      // Initial handle: current session start (server cutoff), else the newest gap, else all.
-      var start = res.body.cutoff ? Math.floor(Date.parse(res.body.cutoff)/1000) : null;
-      if (!start) start = boundaries.length ? boundaries[boundaries.length-1]
-                        : (matches.length? matches[0].completiontime-1 : now()-DAY);
-      handleT = start;
       el("tlnote").textContent = matches.length
         ? matches.length+" recent ranked games shown (the API returns a limited window). Dashed lines are the breaks between sessions; drag the handle, it snaps to them."
         : "No ranked games found yet — play a ranked game and reload.";
-      // Auto-pick a range wide enough to show the selected session fully.
-      setRange(chooseRangeFor(now() - handleT));
+      // Initial handle: current session start (server cutoff), else the newest gap, else all.
+      positionHandleFor(res.body.cutoff);
     });
   }
 
@@ -261,7 +285,9 @@
   function flash(node){ msg.innerHTML = node; }
   function afterWrite(res){
     if(!res.ok){ flash("<span class='error'>"+esc(res.body.error||"failed")+"</span>"); return; }
-    renderSummary(res.body); flash("<span class='ok'>Saved.</span>");
+    renderSummary(res.body);
+    positionHandleFor(res.body.cutoff);   // move the slider to the new committed cutoff
+    flash("<span class='ok'>Saved.</span>");
   }
   el("reset").onclick = function(){ flash("<span class='muted'>Saving&hellip;</span>"); post("api/session/reset").then(afterWrite); };
   el("recover").onclick = function(){ flash("<span class='muted'>Saving&hellip;</span>"); post("api/session/recover").then(afterWrite); };

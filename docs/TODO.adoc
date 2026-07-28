@@ -46,6 +46,15 @@ Form-based config panel:: Replace raw `settings.env` editing on `/config` with p
 Overlay picker + live preview:: Choose among `overlay/*.html` from a menu with an
   iframe preview, instead of typing a filename into `OVERLAY_FILE`. _New idea;
   small--medium._
+Faithful overlay preview on `/session`:: The timeline's cutoff preview is currently a
+  hand-built pill that only *approximates* one look -- it does not reflect the actually
+  selected overlay (`OVERLAY_FILE`), and shows nothing of a custom overlay. Render the
+  real selected design instead: embed the overlay served at `/` in an iframe and drive it
+  with the dragged-cutoff stats via `postMessage`. Needs a small opt-in hook in each
+  overlay (on `?preview=1`, stop polling `/state` and render a pushed state object),
+  documented in link:custom-overlays.adoc[custom-overlays.adoc]; overlays without the hook
+  degrade gracefully to the live committed session in their real design. Pairs naturally
+  with the overlay picker above (same iframe-preview mechanism). _New idea; medium._
 Status / debug panel:: Show last poll time, API reachable?, current profile id +
   looked-up alias, live W/L, and the active baseline; optionally the raw last match
   for troubleshooting. Directly answers the README's "if something's off" section.
