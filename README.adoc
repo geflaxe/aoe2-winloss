@@ -17,22 +17,31 @@ No installation -- everything, including Python, is inside the download.
 . Unzip it anywhere (your Desktop is fine).
 . Double-click *`Start AoE2 Counter.bat`*. A small console window opens and stays open
   while it runs (close it, or press Ctrl+C, to stop).
-. A *setup page opens in your browser*. Paste your profile id (see <<profile-id>>),
-  click *Look up* -- it shows your player name so you can confirm it's you -- then *Save*.
+. A *setup page opens in your browser*. Tell it who you are (see <<profile-id>>), click
+  *Look up* -- it shows your player name so you can confirm it's you -- then *Save*.
 . Put it on your stream (see <<obs>>).
 
 That's it. Your settings are remembered, so next time you just double-click the
 launcher.
 
 [[profile-id]]
-=== Find your profile id
+=== Tell the setup page who you are
 
-. Open link:https://www.aoe2insights.com/[aoe2insights.com] and search your in-game name.
-. Open your profile and copy the *Relic ID shown on the page*.
+Paste *any one* of these -- pick whatever is easiest:
 
-IMPORTANT: Use the Relic ID *shown on the page* -- *not* the number in the web address
-(`/user/<number>/`), which is a different id and won't work. After you click *Look up*,
-the setup page shows the player name for that id, so you can catch a wrong one before saving.
+* *An aoe2companion link* -- open your profile on
+  link:https://www.aoe2companion.com/[aoe2companion.com] and copy the address.
+* *Your Steam profile URL* -- of the form `steamcommunity.com/profiles/<number>`. (If
+  yours looks like `steamcommunity.com/id/<name>` instead, the page will tell you how to
+  get the `/profiles/` one.)
+* *Your Relic profile id* -- if you already know the number, just paste it.
+
+After you click *Look up*, the setup page shows the player name for what you pasted, so
+you can confirm it's you before saving.
+
+TIP: Using link:https://www.aoe2insights.com/[aoe2insights.com]? Open your profile and
+copy the *Relic ID shown on the page* -- *not* the number in the web address
+(`/user/<number>/`), which is a different id and won't work.
 
 [[obs]]
 == Add it to your stream (OBS / Streamlabs)

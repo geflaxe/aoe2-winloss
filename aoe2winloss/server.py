@@ -16,9 +16,9 @@ from __future__ import annotations
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
-from . import __version__, api, config
+from . import __version__, api, config, resolve
 
 # Bundled overlays and the web-UI pages (setup/config). Distinct dirs: overlays are
 # stream graphics, webui pages are app control surfaces.
@@ -118,7 +118,7 @@ def make_handler(runtime):
             elif path == "/state":
                 self._send(200, json.dumps(runtime.state.snapshot()).encode("utf-8"),
                            "application/json; charset=utf-8")
-            elif path in ("/setup", "/config", "/api/settings-raw"):
+            elif path in ("/setup", "/config", "/api/settings-raw", "/api/avatar"):
                 # Config surface: loopback-only (do not reveal or serve to a rebind).
                 if not self._host_ok():
                     return self._deny()
@@ -126,6 +126,8 @@ def make_handler(runtime):
                     self._serve_page("setup.html")
                 elif path == "/config":
                     self._serve_page("config.html")
+                elif path == "/api/avatar":
+                    self._get_avatar()
                 else:
                     self._get_settings_raw()
             else:
@@ -149,16 +151,43 @@ def make_handler(runtime):
 
         # --- endpoint handlers ------------------------------------------------
         def _post_lookup(self, body):
-            pid = str(body.get("profile_id", "")).strip()
-            if not pid.isdigit():
-                return self._send_json(400, {"error": "profile id must be a number"})
+            # Accept a free-form paste (id / Steam URL or id64 / aoe2companion link);
+            # fall back to the legacy numeric ``profile_id`` field. resolve turns it
+            # into a single Relic id, then the alias lookup confirms the account.
+            raw = body.get("query")
+            if raw is None:
+                raw = str(body.get("profile_id", ""))
             try:
-                alias = api.alias_for(int(pid))
+                pid = resolve.resolve_profile_id(raw)
+                alias, steam_id = api.account_for(pid)
+            except resolve.ResolveError as exc:
+                return self._send_json(400, {"error": str(exc)})
             except api.ApiError as exc:
                 return self._send_json(502, {"error": f"lookup failed: {exc}"})
             if alias is None:
                 return self._send_json(404, {"error": "no player found for that id"})
-            self._send_json(200, {"profile_id": int(pid), "alias": alias})
+            payload = {"profile_id": pid, "alias": alias}
+            if steam_id:  # lets the page request the avatar via /api/avatar
+                payload["steam_id"] = steam_id
+            self._send_json(200, payload)
+
+        def _get_avatar(self):
+            """Proxy a Steam avatar image so the setup page stays same-origin.
+
+            The webui pages make no third-party requests (see DESIGN); the server does
+            the outbound fetch instead. Best-effort: any failure is a plain non-200 and
+            the page simply omits the picture.
+            """
+            steam_id = (parse_qs(urlparse(self.path).query).get("steam_id") or [""])[0]
+            if not (steam_id.isdigit() and len(steam_id) == 17):
+                return self._send(400, b"bad steam id", "text/plain; charset=utf-8")
+            try:
+                image, content_type = api.fetch_steam_avatar(steam_id)
+            except api.ApiError:
+                return self._send(502, b"avatar unavailable", "text/plain; charset=utf-8")
+            if image is None:
+                return self._send(404, b"no avatar", "text/plain; charset=utf-8")
+            self._send(200, image, content_type)
 
         def _post_setup(self, body):
             pid = str(body.get("profile_id", "")).strip()

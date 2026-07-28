@@ -83,9 +83,10 @@ serves both the overlay and any future chat commands, so the two can never disag
   *pulls* the current values from the service's HTTP endpoint (a Browser source
   cannot reliably `fetch` a `file://` path, so HTTP -- not a static file -- is used).
 * *OBS* -- renders the overlay; can also provide increment/reset *global hotkeys*.
-* *External calls only* -- the official match-history API (<<gl-worldsedgelink>>)
-  and, once chat is added, Twitch's chat servers. No rented server; nothing inbound
-  from the internet (the HTTP endpoint is localhost-only).
+* *External calls only* -- the official match-history API (<<gl-worldsedgelink>>),
+  Steam's public profile/CDN (to show a player's avatar on the setup page), and, once
+  chat is added, Twitch's chat servers. No rented server; nothing inbound from the
+  internet (the HTTP endpoint is localhost-only).
 
 [[arch-transport]]
 .Locked decisions
@@ -174,12 +175,18 @@ hotkeys, direct Twitch chat commands, a richer overlay (opponent/civ), and pinni
 To make first use easy (no hand-editing a config file), the service serves a small
 web UI from the same localhost origin as the overlay:
 
-* `GET /setup` -- guided first-run page: enter the profile id, look it up
-  (`getPersonalStat` -> alias, see <<arch-datashape>>) to confirm the account by name,
-  then save. Shown automatically on first run (the CLI opens the browser; `--no-browser`
-  suppresses it). The live config file is `settings.env` (renamed from a leading-dot
-  `.env`, which is awkward to create/edit on Windows).
+* `GET /setup` -- guided first-run page: paste a profile id, a Steam id64 / profile
+  URL, or an aoe2companion link; the server resolves it to a single Relic id
+  (`aoe2winloss/resolve.py`, see <<profile-sources>>) and looks it up
+  (`getPersonalStat` -> alias + Steam id64, see <<arch-datashape>>) to confirm the
+  account by name and *avatar*, then save. Shown automatically on first run (the CLI
+  opens the browser; `--no-browser` suppresses it). The live config file is
+  `settings.env` (renamed from a leading-dot `.env`, awkward to create/edit on Windows).
 * `GET /config` -- a raw `settings.env` editor, validated before it is written.
+* `GET /api/avatar?steam_id=<id64>` -- proxies a player's *Steam avatar* image so the
+  setup page can show it without itself making a third-party request (the webui pages
+  stay same-origin; the server does the outbound fetch, see <<profile-sources>>).
+  Best-effort -- a failure just omits the picture.
 * Writes are applied *live* via a shared config store: overlay file, poll interval,
   profile id and baseline take effect without a restart (changing profile/baseline
   restarts the session); only `PORT`/`BIND_HOST` need a restart (a bound socket can't
@@ -206,6 +213,62 @@ binds beyond loopback or grows multi-user, that assumption must be revisited.
 * *Tests:* pytest (dev-only dependency).
 * *Evolution:* swapping the stdlib server for *FastAPI* is the natural point to add
   push (WebSocket/SSE) or async chat; the pure `core` module is unaffected.
+
+[[profile-sources]]
+== Profile identification & sources
+
+Reference for the planned *profile selection by URL/name* feature
+(link:TODO.adoc[TODO.adoc]). The tool needs exactly one datum: the *Relic profile id*
+(the integer `getPersonalStat`/`getRecentMatchHistory` are keyed on -- see
+`aoe2winloss/api.py`). A streamer rarely has that number; they have a name, a Steam
+login, or a tracker-page URL. Every source below must reduce to the Relic id, and the
+existing name-lookup confirm step (<<config-ui>>) stays as the final human check.
+
+The table records what each source carries and how (or whether) we can resolve it.
+The re-runnable probe `scripts/check_profile_sources.py` verifies every row against
+the live services and flags any drift from this table -- run it after any change here.
+All rows verified 2026-07-27 against the public profile *Hera* (Relic id `199325`).
+
+[cols="2,3,2,2", options="header"]
+|===
+| Source | Sample the streamer pastes | Carries the Relic id? | How we resolve it
+
+| Bare Relic id | `199325` | Yes -- it *is* the id | Use directly
+| aoe2companion URL | `aoe2companion.com/players/199325` | Yes, in the path | Regex the number from the URL
+| aoe2companion API | `data.aoe2companion.com/api/profiles/199325` | Yes | JSON `profileId` (also exposes `steamId`)
+| Steam URL (id form) | `steamcommunity.com/profiles/<id64>` | No -- carries the Steam id64 | Extract id64, then API `profile_names=["/steam/<id64>"]` -> *unique* Relic id
+| Steam URL (vanity form) | `steamcommunity.com/id/<name>` | No | Fetch the page, parse `"steamid":"<id64>"`, then resolve as above
+| In-game name / alias | `VIT \| Hera` | No | API `aliases=["<name>"]` -> *several* candidates (see below)
+| aoe2insights URL | `aoe2insights.com/user/<N>/` | *No* -- `N` is aoe2insights' own id | Not resolvable automatically (see below)
+|===
+
+*Implemented* (`aoe2winloss/resolve.py`, from the setup page): the bare Relic id, the
+Steam id64 (raw or `/profiles/` URL), and the aoe2companion URL -- the sources that
+give a unique answer with a simple parse. *Deferred* (own TODO items): Steam *vanity*
+URLs (need a page fetch) and *search by name* (ambiguous, needs a pick-list). *Manual*:
+aoe2insights -- the setup page detects such a link and asks for the Relic ID off the
+page instead.
+
+.Can we parse the pages that lack a Relic id in the URL?
+Steam -- yes:: Both Steam URL forms end at a profile page that embeds
+  `"steamid":"<id64>"` (in `g_rgProfileData`); the id64 then maps to *exactly one*
+  Relic id via the official API. So Steam is a clean, unique resolver even for a
+  vanity URL. The same Steam link also gives the player's *avatar*: `getPersonalStat`
+  records the id64 as the member `name` (`/steam/<id64>`), and the public Steam profile
+  XML (`?xml=1`, no API key) yields the avatar image URL -- proxied via `/api/avatar` and
+  shown on the setup confirm card.
+aoe2insights -- no:: The profile page is Cloudflare-protected and returns HTTP 403 to
+  any automated fetch, so we cannot scrape the Relic id off it server-side. The URL's
+  own number is a *different* id (aoe2insights' internal user id), so it must never be
+  used directly. For this source the streamer copies the *Relic ID shown on the page*
+  (today's setup flow), or -- better -- identifies via Steam or aoe2companion instead.
+
+.Alias lookup is ambiguous
+Names are *not unique* -- alias + clan tag are reused across accounts (querying
+`aliases=["VIT | Hera"]` returns several distinct profiles). Alias resolution can
+therefore only feed a *pick-from-a-list then confirm* flow, never an automatic single
+answer. Steam id64 is the only paste-able source that resolves to one profile without
+a human choosing.
 
 [[running]]
 == Running & configuring by hand
@@ -277,5 +340,8 @@ aoe2companion:: Companion app; its legacy match-history endpoint lags 1-2 hours 
   too stale for live counting.
 AoE2 Insights:: Web stats/match-history site; good for manually finding a profile id
   (see link:../README.adoc[README.adoc]) or reviewing games, not a real-time API.
-Profile id:: A player's numeric AoE2 (Relic) identifier, distinct from the Steam id,
-  required by the match-history API.
+[[gl-relic-id]]Profile id (a.k.a. Relic ID):: A player's numeric AoE2 identifier,
+  assigned by the game's online backend -- built by *Relic Entertainment* (now World's
+  Edge), hence "Relic ID", the name the setup page and tracker sites use. Required by
+  the match-history API. Distinct from the Steam id64 and from the number in an
+  aoe2insights URL; a Steam id64 maps to exactly one profile id (see <<profile-sources>>).

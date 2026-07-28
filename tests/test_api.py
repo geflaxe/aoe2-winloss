@@ -32,9 +32,39 @@ class FakeOpener:
         return _Resp(self._bytes)
 
 
+class RawOpener:
+    """Like FakeOpener but returns raw bytes verbatim (for non-JSON, e.g. Steam XML)."""
+
+    def __init__(self, raw):
+        self._bytes = raw
+
+    def open(self, request, timeout=None):
+        return _Resp(self._bytes)
+
+
 def test_alias_for_reads_matching_member():
     opener = FakeOpener(load_personal_stat())
     assert api.alias_for(PROFILE, opener=opener) == "VIT | Hera"
+
+
+def test_account_for_returns_alias_and_steam_id():
+    alias, steam_id = api.account_for(PROFILE, opener=FakeOpener(load_personal_stat()))
+    assert alias == "VIT | Hera" and steam_id == "76561198449406083"
+
+
+def test_account_for_none_when_no_members():
+    opener = FakeOpener({"result": {"code": 0}, "statGroups": []})
+    assert api.account_for(PROFILE, opener=opener) == (None, None)
+
+
+def test_steam_avatar_url_parses_profile_xml():
+    xml = b"<profile><avatarFull><![CDATA[https://cdn/av_full.jpg]]></avatarFull></profile>"
+    got = api.steam_avatar_url("76561198449406083", opener=RawOpener(xml))
+    assert got == "https://cdn/av_full.jpg"
+
+
+def test_steam_avatar_url_rejects_malformed_id():
+    assert api.steam_avatar_url("not-an-id") is None
 
 
 def test_alias_for_none_when_no_members():

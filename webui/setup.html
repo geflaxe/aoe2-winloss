@@ -38,6 +38,9 @@
   a { color: #2f6feb; }
   #result { margin-top: 1.25rem; }
   .confirm { border: 1px solid #b7d0ff; background: #eff5ff; border-radius: 10px; padding: 1rem; }
+  .who { display: flex; align-items: center; gap: .7rem; margin: .35rem 0 .85rem; }
+  .avatar { width: 48px; height: 48px; border-radius: 8px; object-fit: cover;
+            background: rgba(0,0,0,.08); flex: none; }
   .alias { font-size: 1.25rem; font-weight: 700; }
   .error { color: #b42318; }
   .ok { color: #067647; }
@@ -56,20 +59,26 @@
 <body>
 <main>
   <h1>Set up your counter</h1>
-  <p class="lede">Enter your AoE2 (Relic) profile id and confirm it's your account.
-    Nothing leaves your PC except the lookup to the official AoE2 API.</p>
+  <p class="lede">Enter your AoE2 profile id &mdash; or paste a Steam profile URL or an
+    aoe2companion link and we'll find it. Then confirm it's your account. Nothing
+    leaves your PC except the lookup to the official AoE2 API (and Steam, to show
+    your avatar).</p>
 
   <div class="card">
-    <label for="pid">AoE2 profile id</label>
+    <label for="pid">Profile id, Steam URL, or aoe2companion link</label>
     <div class="row">
-      <input id="pid" type="text" inputmode="numeric" autocomplete="off"
-             placeholder="e.g. 199325" aria-describedby="hint">
+      <input id="pid" type="text" autocomplete="off"
+             placeholder="199325, a Steam profile URL, or an aoe2companion link"
+             aria-describedby="hint">
       <button id="lookup" type="button">Look up</button>
     </div>
     <p class="hint" id="hint">
-      Find it on <a href="https://www.aoe2insights.com/" target="_blank" rel="noopener">aoe2insights.com</a>:
-      search your in-game name, open your profile, and copy the <strong>Relic ID shown on the page</strong>
-      (not the number in the URL).
+      Easiest is your <strong>Steam profile URL</strong>
+      (<code>steamcommunity.com/profiles/&hellip;</code>) or an
+      <a href="https://www.aoe2companion.com/" target="_blank" rel="noopener">aoe2companion</a>
+      link. Prefer <a href="https://www.aoe2insights.com/" target="_blank" rel="noopener">aoe2insights</a>?
+      Open your profile there and paste the <strong>Relic ID shown on the page</strong>
+      (not the number in the address bar).
     </p>
 
     <div id="result" role="status" aria-live="polite"></div>
@@ -89,7 +98,10 @@
     function esc(s) { return String(s).replace(/[&<>"']/g, function (c) {
       return { "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[c]; }); }
 
-    function digits() { return (pid.value || "").trim(); }
+    function typed() { return (pid.value || "").trim(); }
+    // A bare Relic id (short digit string, not a 17-digit Steam id64) is the only
+    // input we can "save anyway" when the confirming lookup can't be reached.
+    function bareRelicId(s) { return /^[0-9]{1,16}$/.test(s) ? s : null; }
 
     function post(url, payload) {
       return fetch(url, {
@@ -112,27 +124,36 @@
     }
 
     function lookup() {
-      var id = digits();
-      if (!/^[0-9]+$/.test(id)) { result.innerHTML = "<p class='error'>Enter a numeric profile id.</p>"; return; }
+      var raw = typed();
+      if (!raw) { result.innerHTML = "<p class='error'>Enter a profile id, Steam URL, or aoe2companion link.</p>"; return; }
       lookupBtn.disabled = true;
       result.innerHTML = "<p class='muted'>Looking up&hellip;</p>";
-      post("api/lookup", { profile_id: id }).then(function (res) {
+      post("api/lookup", { query: raw }).then(function (res) {
         lookupBtn.disabled = false;
         if (res.ok) {
+          // Confirm the resolved account by name (and Steam avatar, if any); save the
+          // resolved numeric id. The avatar is best-effort: it removes itself on error.
+          var avatar = res.body.steam_id
+            ? "<img class='avatar' alt='' src='api/avatar?steam_id=" +
+              encodeURIComponent(res.body.steam_id) + "' onerror='this.remove()'>"
+            : "";
           result.innerHTML =
             "<div class='confirm'><p>Is this you?</p>" +
-            "<p class='alias'>" + esc(res.body.alias) + "</p>" +
+            "<div class='who'>" + avatar + "<span class='alias'>" + esc(res.body.alias) + "</span></div>" +
             "<div class='row'><button id='confirm' type='button'>Yes, save it</button>" +
-            "<button id='retry' class='secondary' type='button'>No, change id</button></div></div>";
-          document.getElementById("confirm").onclick = function () { save(id); };
+            "<button id='retry' class='secondary' type='button'>No, change it</button></div></div>";
+          document.getElementById("confirm").onclick = function () { save(res.body.profile_id); };
           document.getElementById("retry").onclick = function () { result.innerHTML = ""; pid.focus(); };
         } else {
-          // Fallback: could not verify -- let the user save anyway.
-          result.innerHTML =
-            "<p class='error'>" + esc(res.body.error || "lookup failed") + "</p>" +
-            "<div class='row'><button id='anyway' type='button'>Save anyway</button>" +
-            "<button id='retry2' class='secondary' type='button'>Change id</button></div>";
-          document.getElementById("anyway").onclick = function () { save(id); };
+          // Show the (often guidance-bearing) error. Offer "save anyway" only when the
+          // input is itself a bare Relic id -- e.g. the API is down but the id is valid.
+          var bare = bareRelicId(raw);
+          var buttons = bare
+            ? "<div class='row'><button id='anyway' type='button'>Save anyway</button>" +
+              "<button id='retry2' class='secondary' type='button'>Change it</button></div>"
+            : "<div class='row'><button id='retry2' type='button'>Change it</button></div>";
+          result.innerHTML = "<p class='error'>" + esc(res.body.error || "lookup failed") + "</p>" + buttons;
+          if (bare) document.getElementById("anyway").onclick = function () { save(bare); };
           document.getElementById("retry2").onclick = function () { result.innerHTML = ""; pid.focus(); };
         }
       }).catch(function () {

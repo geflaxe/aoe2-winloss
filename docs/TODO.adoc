@@ -20,6 +20,13 @@ So completed work does not read as pending:
 * *Raw config editor* (`/config`) -- validated, applied live where possible.
 * *Live config apply* -- shared config store; only `PORT`/`BIND_HOST` need a restart.
 * *Update check* on startup; *config self-heal* (template gains keys on upgrade).
+* *Smart profile input* (setup page) -- paste a Relic id, a Steam id64 / profile URL,
+  or an aoe2companion link; resolved to a unique profile and confirmed by name. Sources
+  and resolution recorded in link:design.adoc#profile-sources[design.adoc]; kept honest
+  by `scripts/check_profile_sources.py`.
+* *Steam avatar on the confirm card* -- the setup "is this you?" step shows the account's
+  Steam avatar (proxied via `/api/avatar`, best-effort) so confirmation is by picture as
+  well as name.
 
 == Control UI (browser panel)
 
@@ -46,12 +53,15 @@ Runtime controls:: The HTTP foundation the panel buttons (and hotkeys, and chat
 Consistent navigation:: A shared nav/header across the setup, config and (future)
   status pages, instead of the current ad-hoc footer links, so moving between the web
   UI pages is obvious from anywhere. _New idea; small._
-Profile selection by URL:: On the setup page, accept a pasted profile *URL* (e.g. from
-  aoe2insights.com) in addition to a raw id, and resolve it to the Relic id -- removing
-  the README's biggest footgun. Note: the number in the aoe2insights `/user/<n>/` URL
-  is *not* the Relic id, so URL support must parse/resolve per source, not just scrape
-  digits; confirm the resolved account via the existing name lookup. _New idea;
-  small--medium._
+Profile input -- Steam vanity URLs:: Resolve a `steamcommunity.com/id/<name>` URL by
+  fetching the profile page for the embedded id64, then via the same Steam -> Relic
+  mapping the setup page already uses. Unique result; the cost is one outbound fetch to
+  steamcommunity.com and its failure handling. Extends the shipped resolver
+  (link:design.adoc#profile-sources[design.adoc]). _New idea; small._
+Profile input -- search by name:: Accept a plain in-game name and show a
+  *pick-from-list* of matching profiles (aliases are not unique), enriched with
+  country / rating / games to disambiguate, then confirm. Bigger UX than the shipped
+  unique-answer sources. _New idea; medium._
 
 == Manual correction (hotkeys)
 
@@ -89,6 +99,9 @@ Opponent name / rating:: Show who you are playing and their rating. Needs live-l
   today. _Roadmap; medium--large._
 Civ picks:: Show the civilizations chosen. Same live-lobby caveat. _Roadmap;
   medium--large._
+Avatar on the overlay:: Show the player's Steam avatar on the overlay itself (the setup
+  card already does). Would thread the avatar URL through `/state`; in an OBS Browser
+  source an external image is fine (unlike the same-origin setup page). _New idea; small._
 
 == Accuracy & ladders
 

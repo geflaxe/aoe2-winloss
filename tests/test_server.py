@@ -173,9 +173,59 @@ def test_post_setup_rejects_non_numeric(wserver):
 
 
 def test_post_lookup_returns_alias(monkeypatch, wserver):
-    monkeypatch.setattr(api, "alias_for", lambda pid, **kw: "VIT | Hera")
+    # Legacy field: a numeric profile_id still works (no network on the relic path).
+    monkeypatch.setattr(api, "account_for", lambda pid, **kw: ("VIT | Hera", None))
     status, body = _req("POST", wserver["base"] + "/api/lookup", data={"profile_id": "199325"})
     assert status == 200 and json.loads(body)["alias"] == "VIT | Hera"
+
+
+def test_post_lookup_accepts_free_form_query(monkeypatch, wserver):
+    monkeypatch.setattr(api, "account_for", lambda pid, **kw: ("VIT | Hera", None))
+    status, body = _req("POST", wserver["base"] + "/api/lookup", data={"query": "199325"})
+    assert status == 200
+    payload = json.loads(body)
+    assert payload["alias"] == "VIT | Hera" and payload["profile_id"] == 199325
+
+
+def test_post_lookup_resolves_steam_and_returns_steam_id(monkeypatch, wserver):
+    # Steam id64 -> unique Relic id; the response carries steam_id for the avatar.
+    monkeypatch.setattr(api, "profile_id_for_steam", lambda id64, **kw: 199325)
+    monkeypatch.setattr(api, "account_for", lambda pid, **kw: ("VIT | Hera", "76561198449406083"))
+    status, body = _req("POST", wserver["base"] + "/api/lookup",
+                        data={"query": "https://steamcommunity.com/profiles/76561198449406083"})
+    payload = json.loads(body)
+    assert status == 200 and payload["profile_id"] == 199325
+    assert payload["steam_id"] == "76561198449406083"
+
+
+def test_post_lookup_rejects_unparseable_with_guidance(wserver):
+    # An aoe2insights link is not auto-resolvable -> 400 with a helpful message.
+    status, body = _req("POST", wserver["base"] + "/api/lookup",
+                        data={"query": "https://www.aoe2insights.com/user/199325/"})
+    assert status == 400 and b"Relic ID shown on the page" in body
+
+
+def test_get_avatar_proxies_image(monkeypatch, wserver):
+    monkeypatch.setattr(api, "fetch_steam_avatar", lambda id64, **kw: (b"IMG", "image/jpeg"))
+    status, body = _req("GET", wserver["base"] + "/api/avatar?steam_id=76561198449406083")
+    assert status == 200 and body == b"IMG"
+
+
+def test_get_avatar_rejects_bad_steam_id(wserver):
+    status, _ = _req("GET", wserver["base"] + "/api/avatar?steam_id=abc")
+    assert status == 400
+
+
+def test_get_avatar_404_when_no_avatar(monkeypatch, wserver):
+    monkeypatch.setattr(api, "fetch_steam_avatar", lambda id64, **kw: (None, None))
+    status, _ = _req("GET", wserver["base"] + "/api/avatar?steam_id=76561198449406083")
+    assert status == 404
+
+
+def test_avatar_rejects_non_loopback_host(wserver):
+    status, _ = _req("GET", wserver["base"] + "/api/avatar?steam_id=76561198449406083",
+                     headers={"Host": "evil.example"})
+    assert status == 403
 
 
 def test_post_settings_raw_valid_and_invalid(wserver):
