@@ -63,6 +63,23 @@ Profile input -- search by name:: Accept a plain in-game name and show a
   country / rating / games to disambiguate, then confirm. Bigger UX than the shipped
   unique-answer sources. _New idea; medium._
 
+== Session persistence & recovery
+
+Today every launch starts a *fresh* session (`SESSION_BASELINE=now`; the baseline is
+fixed on the first poll and nothing is persisted), so an accidental restart mid-stream
+silently loses the running W/L. Goal: survive restarts and put the choice in the
+streamer's hands. Pairs with the runtime `POST /reset` control (see *Control UI ->
+Runtime controls* above).
+
+Persist the session:: Write the live session (baseline ids, counters, session start) to a
+  small state file so it can be restored after a restart. _New idea; medium._
+Choose on start:: On startup -- especially the first start of a stream, or right after a
+  crash -- offer *continue the previous session* vs *start fresh*, instead of silently
+  resetting. _New idea; medium._
+Reset, with recover:: A deliberate *reset* that begins a new session, plus an
+  *undo/recover* so a mis-click can restore the session it replaced. _New idea;
+  small--medium._
+
 == Manual correction (hotkeys)
 
 Increment/reset from outside the browser, for ranked games the API misses or delays.
@@ -109,6 +126,15 @@ Ladder pinning:: `currentRating` currently reflects whichever ladder was played 
   recently (1v1 vs team), so it can hop between ladders across sessions. Pin it to a
   chosen leaderboard instead. _Known limitation (see
   link:design.adoc#arch-dictionary[design.adoc -- data dictionary]); medium._
+
+== Packaging & distribution
+
+PDF docs in the bundle:: Ship a *PDF of the README* (and maybe the other docs) inside the
+  Windows zip, so the guide is readable offline without opening raw AsciiDoc. Generate it
+  during `packaging/build-windows-bundle.sh` (e.g. `asciidoctor-pdf`). Trade-off: the build
+  is currently pure download-and-copy (runs anywhere, nothing compiled/installed) -- PDF
+  generation adds a real toolchain dependency, so gate it or document the prerequisite.
+  _New idea; small--medium._
 
 == Tech evolution
 
