@@ -323,6 +323,12 @@ reload, the API client (offline), and the HTTP endpoints including the setup/con
 guards. A schema test validates the `/state` payload against `schema/state.schema.json`
 with `check-jsonschema`.
 
+=== Packaging & releasing
+
+Cutting a release -- version bump, build the Windows bundle, tag, publish the GitHub
+Release -- is a maintainer runbook kept beside the build script:
+link:../packaging/README.adoc[packaging/README.adoc].
+
 [[glossary]]
 == Glossary -- data sources
 

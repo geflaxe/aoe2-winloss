@@ -1,0 +1,70 @@
+= Packaging & releasing aoe2-winloss
+
+Maintainer runbook for cutting a release. Streamers never see this -- they download
+the finished zip from the GitHub *Releases* page (see link:../README.adoc[README.adoc]);
+developers run from source (see link:../docs/design.adoc#running[design.adoc]).
+
+The only artifact is the *Windows no-install bundle*: CPython's embeddable runtime +
+the app source + overlays + config template + a double-click launcher, zipped as
+`aoe2-winloss-win-vX.Y.Z.zip`. `build-windows-bundle.sh` assembles it by *downloading
+and copying only* -- nothing is compiled -- so it runs on any OS.
+
+== Prerequisites
+
+* `python3` (stdlib `zipfile` does the zipping) and `curl` (downloads the embeddable
+  runtime); both are already used by the build script.
+* Push access to the `origin` remote, and -- to publish from the terminal -- the
+  link:https://cli.github.com/[GitHub CLI] (`gh`), authenticated (`gh auth status`).
+  Without `gh`, use the GitHub web UI step below instead.
+
+== Steps
+
+. *Bump the version.* Edit `__version__` in `aoe2winloss/__init__.py` (semver). The
+  build script reads it, and it names the zip and the git tag. Bump it whenever the
+  shipped contents change.
+. *Check the suite is green:* `pytest -q`.
+. *Build the bundle:*
++
+[source]
+----
+bash packaging/build-windows-bundle.sh
+----
++
+Output: `build/aoe2-winloss-win-vX.Y.Z.zip`. `build/` is git-ignored -- the artifact is
+never committed; it is uploaded to the Release instead. Override the Python with
+`PY_EMBED_VERSION=3.12.7` (default) if needed; the bundle is *Windows amd64 only*.
+. *Commit & push* the version bump (and any release changes):
++
+[source]
+----
+git push origin main
+----
+. *Tag the release and push the tag* (tag must match `__version__`):
++
+[source]
+----
+git tag -a vX.Y.Z -m "aoe2-winloss vX.Y.Z"
+git push origin vX.Y.Z
+----
+. *Publish the GitHub Release with the zip attached* -- either:
++
+[source]
+----
+gh release create vX.Y.Z build/aoe2-winloss-win-vX.Y.Z.zip \
+  --title "aoe2-winloss vX.Y.Z" \
+  --notes "Windows, no install: unzip anywhere and double-click 'Start AoE2 Counter.bat'."
+----
++
+or, in the web UI: *Releases -> Draft a new release -> choose tag `vX.Y.Z` ->* add
+title/notes *->* drag in `build/aoe2-winloss-win-vX.Y.Z.zip` *-> Publish*.
+
+== Notes
+
+* *Reproducible:* re-running the build for the same version and `PY_EMBED_VERSION`
+  yields the same bundle contents.
+* *Smoke-test before publishing:* ideally double-click the launcher on a real Windows
+  box. The build only downloads and copies, so a broken build is unlikely, but a first
+  run on Windows catches embeddable-runtime surprises.
+* *`CHECK_UPDATES`* (a config key) makes the running app compare its `__version__` to the
+  latest GitHub release on startup, so publishing a higher `vX.Y.Z` is what notifies users.
+* *macOS/Linux users* are not served by the bundle; they run from source.
