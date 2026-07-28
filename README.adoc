@@ -54,7 +54,7 @@ when the tool starts (or visit `http://127.0.0.1:8777/dash`). In short:
 . Add a *Browser* source.
 . Set the *URL* to `http://127.0.0.1:8777/overlay`.
 . Set the *size* to the overlay's fixed dimensions -- for the default *retro* look that is
-  *611 x 53*. The overlay is a fixed size that never changes with the score, so the box
+  *595 x 53*. The overlay is a fixed size that never changes with the score, so the box
   hugs it exactly -- no oversized, hard-to-snap bounding box. (The dashboard shows the
   exact size for whichever look you pick.)
 . Drag it where you want it in your layout.

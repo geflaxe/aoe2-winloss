@@ -3,4 +3,4 @@
 See ../README.adoc and the design doc ../docs/design.adoc for the full picture.
 """
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
